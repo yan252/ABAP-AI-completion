@@ -2,9 +2,8 @@
 
 > 🌐 **Language / 语言**: [English](README.md) | [中文](README_CN.md)
 
-[![Installation Guide](https://img.shields.io/badge/Installation%20Guide-View%20Now-d32f2f?style=for-the-badge&logo=eclipseide&logoColor=white)](https://yan252.github.io/ABAP-AI-completion/eclipse-install-guide/eclipse-install-guide-en.html)
-
-![Configure AI ](icons/AI1.png)![Press CTRL+ALT+.](icons/AI2.png)![Completion comparison](icons/AI5.png)
+[![Installation Guide](https://img.shields.io/badge/Installation%20Guide-View%20Now-d32f2f?style=for-the-badge\&logo=eclipseide\&logoColor=white)](https://yan252.github.io/ABAP-AI-completion/eclipse-install-guide/eclipse-install-guide-en.html)
+![Configure AI ](icons/AI1.png)![Press CTRL+ALT+.](icons/AI2.png)![Completion comparison](icons/AI5.png)![ABAP ADT extension](icons/AI6.png)
 
 ## English
 
