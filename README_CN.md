@@ -6,9 +6,9 @@
 
 ![配置AI ](icons/AI1.png)![按CTRL+ALT+.](icons/AI2.png)![代码补全对比](icons/AI5.png)![ABAP ADT扩展](icons/AI6.png)
 
-## 中文
+## 说明
 
-一个为SAP ABAP开发者打造的Eclipse AI代码补全插件。基于大语言模型（LLM），追求极致隐私与数据安全，可使用本地LLM,用于企业内部使用，防止企业代码上传到互联网，以保证代码的保密安全，在编写ABAP代码时提供智能的代码建议和自动补全功能。
+一个为SAP ABAP开发者打造的Eclipse AI代码补全及ADT扩展插件。基于大语言模型（LLM），追求极致隐私与数据安全，可使用本地LLM,用于企业内部使用，防止企业代码上传到互联网，以保证代码的保密安全，在编写ABAP代码时提供智能的代码建议和自动补全功能，此插件主要代码使用[TRAE进行AI开发，并开源](https://www.trae.cn/events/code-fission/CCVYZDZZSTNU?utm_source=copy_link\&utm_medium=code_fission)，大部份代码来自TRAE的AI开发平台，部分代码来自其他开源项目。
 
 ### SAP ADT扩展功能
 

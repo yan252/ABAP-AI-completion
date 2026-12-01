@@ -5,9 +5,9 @@
 [![Installation Guide](https://img.shields.io/badge/Installation%20Guide-View%20Now-d32f2f?style=for-the-badge\&logo=eclipseide\&logoColor=white)](https://yan252.github.io/ABAP-AI-completion/eclipse-install-guide/eclipse-install-guide-en.html)
 ![Configure AI ](icons/AI1.png)![Press CTRL+ALT+.](icons/AI2.png)![Completion comparison](icons/AI5.png)![ABAP ADT extension](icons/AI6.png)
 
-## English
+## About
 
-An AI code completion plugin for SAP ABAP developers, built for Eclipse. Based on Large Language Models (LLM), it pursues maximum privacy and data security: a local LLM can be used inside the enterprise so that corporate code is never uploaded to the Internet, keeping your code confidential. It provides intelligent code suggestions and auto-completion while you write ABAP code.
+An Eclipse AI code completion and ADT extension plugin for SAP ABAP developers. Based on Large Language Models (LLM), it pursues maximum privacy and data security: a local LLM can be used inside the enterprise so that corporate code is never uploaded to the Internet, keeping your code confidential. It provides intelligent code suggestions and auto-completion while you write ABAP code. The main code of this plugin was developed with AI using [TRAE for AI development and open-sourced](https://www.trae.cn/events/code-fission/CCVYZDZZSTNU?utm_source=copy_link\&utm_medium=code_fission); most of the code comes from TRAE's AI development platform and some comes from other open-source projects.
 
 ### SAP ADT Extension Features
 
