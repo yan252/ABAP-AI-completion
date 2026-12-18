@@ -66,6 +66,9 @@ public class PreferenceInitializer extends AbstractPreferenceInitializer {
         store.setDefault(PreferenceConstants.AI_CONNECTIONS, "");
         store.setDefault(PreferenceConstants.AI_DEFAULT_CONNECTION_NAME, "");
 
+        // === SAP 项目登录 ===
+        store.setDefault(PreferenceConstants.DEFAULT_LOGON_USER, "");
+
         // === SAP 连接配置(JCo) ===
         store.setDefault(PreferenceConstants.SAP_HOST, "");
         store.setDefault(PreferenceConstants.SAP_SYSTEM_NUMBER,

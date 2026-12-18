@@ -23,6 +23,7 @@ import com.sap.abap.ai.completion.preferences.AIConfiguration;
 import com.sap.abap.ai.completion.preferences.PluginLocale;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedOnSaveListener;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.ui.AdtLogonUserHook;
 
 public class Activator extends AbstractUIPlugin implements IStartup {
 
@@ -112,7 +113,11 @@ public class Activator extends AbstractUIPlugin implements IStartup {
         AIConfiguration.ensureSkillDirectoryExists();
 
         // 在 UI 线程注册窗口监听器并尝试附加当前编辑器（不依赖 earlyStartup）
-        Display.getDefault().asyncExec(this::registerWindowListenerAndAttach);
+        Display.getDefault().asyncExec(() -> {
+            // 让 SAP 项目登录对话框中的用户名 / Client / 语言可编辑（幂等）
+            AdtLogonUserHook.install();
+            registerWindowListenerAndAttach();
+        });
     }
 
     /**
@@ -254,7 +259,10 @@ public class Activator extends AbstractUIPlugin implements IStartup {
         // 这里再尝试一次注册窗口监听器并附加。
         ILog log = Platform.getLog(getBundle());
         log.log(new Status(IStatus.INFO, PLUGIN_ID, "earlyStartup: backup registration"));
-        Display.getDefault().asyncExec(this::registerWindowListenerAndAttach);
+        Display.getDefault().asyncExec(() -> {
+            AdtLogonUserHook.install();
+            registerWindowListenerAndAttach();
+        });
         // 确保 "事务码收藏" 的 CNF 扩展已激活并刷新，使节点在项目打开时即显示
         com.sap.abap.ai.completion.tcode.TcodeFavoriteInitializer.scheduleActivation();
     }

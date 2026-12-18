@@ -527,9 +527,9 @@
     .shot figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 0.55rem; }
 
     /* ---------- Enhancements ---------- */
-    .grid3 {
+    .grid4 {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1rem;
     }
     .feature {
@@ -626,7 +626,7 @@
       .flow { grid-template-columns: 1fr; }
       .flow-step { border-right: none; border-bottom: 1px solid var(--rule); }
       .flow-step:last-child { border-bottom: none; }
-      .grid3 { grid-template-columns: 1fr; }
+      .grid4 { grid-template-columns: 1fr; }
       .pref-body { grid-template-columns: 1fr; }
       .pref-tree { border-right: none; border-bottom: 1px solid #dfe6ee; }
     }
@@ -670,7 +670,7 @@
         <li><a href="#install"><span class="n">02</span><span>Install the plugin</span></a></li>
         <li><a href="#ai-setup"><span class="n">03</span><span>Configure the AI connection</span></a></li>
         <li><a href="#complete"><span class="n">04</span><span>Trigger completion</span></a></li>
-        <li><a href="#adt"><span class="n">05</span><span>Three ADT enhancements</span></a></li>
+        <li><a href="#adt"><span class="n">05</span><span>Four ADT enhancements</span></a></li>
         <li><a href="#faq"><span class="n">06</span><span>FAQ</span></a></li>
       </ol>
     </aside>
@@ -935,10 +935,10 @@
       </section>
 
       <section id="adt">
-        <div class="section-head"><span class="num">05</span><h2>Three ABAP ADT enhancements</h2></div>
-        <p>Besides AI completion, the plugin adds three practical extensions to the ADT project tree and search.</p>
+        <div class="section-head"><span class="num">05</span><h2>Four ABAP ADT enhancements</h2></div>
+        <p>Besides AI completion, the plugin adds four practical extensions to the ADT project tree, the logon dialog and search.</p>
 
-        <div class="grid3">
+        <div class="grid4">
           <div class="feature">
             <div class="fi">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -972,6 +972,18 @@
             <h3>Code Search</h3>
             <p>SE38-style cross-program search that also finds and replaces inside INCLUDEs under the main program — more useful than ADT's current-program-only search.</p>
             <div class="where"><strong>Entry:</strong> “ABAP Code Search” menu / <kbd>Ctrl+Shift+H</kbd>, or the first tab of the <kbd>Ctrl+H</kbd> Search dialog.</div>
+          </div>
+
+          <div class="feature">
+            <div class="fi">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.6"></circle>
+                <path d="M4.8 20c0-3.6 3.2-5.8 7.2-5.8s7.2 2.2 7.2 5.8"></path>
+              </svg>
+            </div>
+            <h3>Editable Logon Fields</h3>
+            <p>On SAP project logon the client, user name and language are read-only in ADT, so only the password can be typed; the plugin makes them editable and can pre-fill a default user name.</p>
+            <div class="where"><strong>Where:</strong> the user name / client / language fields of the logon dialog; the default user name is configured in the “SAP Project Logon” group of the “SAP ADT Extensions” preference page.</div>
           </div>
         </div>
 

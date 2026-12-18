@@ -15,6 +15,7 @@ An Eclipse AI code completion and ADT extension plugin for SAP ABAP developers. 
 - \*\* 2. After a program is modified, the object is added under the "Favorite Objects" node of the SAP project tree. That node sorts by object name and ignores the modification time, so an additional "Recently Modified" node is provided that keeps the most recently modified objects at the top for quick access to your editing history.\*\*
 - \*\* 3. A "Favorite Transaction Codes" function is added to the SAP project tree: maintain frequently used SAP transaction codes and execute them with a single click.
 - \*\* 4. A deep search function for ABAP code is added. ADT does not provide such a function - it can only search inside the current program. This plugin behaves like the ABAP code search in SAP GUI: it searches/replaces across all INCLUDEs of the main program.\*\*
+- \*\* 5. Client, user name and language can be changed when logging on to an SAP project: ADT makes these three fields read-only by default so that only the password can be typed; this plugin makes them editable. A default user name can be configured on the "SAP ADT Extensions" page and is filled into the logon dialog when it opens; it can still be changed before logging on.\*\*
 
 ### Token Usage for Code Completion
 

@@ -527,9 +527,9 @@
     .shot figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 0.55rem; }
 
     /* ---------- Enhancements ---------- */
-    .grid3 {
+    .grid4 {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1rem;
     }
     .feature {
@@ -626,7 +626,7 @@
       .flow { grid-template-columns: 1fr; }
       .flow-step { border-right: none; border-bottom: 1px solid var(--rule); }
       .flow-step:last-child { border-bottom: none; }
-      .grid3 { grid-template-columns: 1fr; }
+      .grid4 { grid-template-columns: 1fr; }
       .pref-body { grid-template-columns: 1fr; }
       .pref-tree { border-right: none; border-bottom: 1px solid #dfe6ee; }
     }
@@ -670,7 +670,7 @@
         <li><a href="#install"><span class="n">02</span><span>安装插件</span></a></li>
         <li><a href="#ai-setup"><span class="n">03</span><span>首次配置 AI 连接</span></a></li>
         <li><a href="#complete"><span class="n">04</span><span>触发代码补全</span></a></li>
-        <li><a href="#adt"><span class="n">05</span><span>ADT 三项增强</span></a></li>
+        <li><a href="#adt"><span class="n">05</span><span>ADT 四项增强</span></a></li>
         <li><a href="#faq"><span class="n">06</span><span>常见问题</span></a></li>
       </ol>
     </aside>
@@ -935,10 +935,10 @@
       </section>
 
       <section id="adt">
-        <div class="section-head"><span class="num">05</span><h2>对 ABAP ADT 的三项增强</h2></div>
-        <p>除 AI 补全外，插件还在 ADT 项目树与搜索中增加了三个日常开发用得上的扩展。</p>
+        <div class="section-head"><span class="num">05</span><h2>对 ABAP ADT 的四项增强</h2></div>
+        <p>除 AI 补全外，插件还在 ADT 项目树、登录对话框与搜索中增加了四个日常开发用得上的扩展。</p>
 
-        <div class="grid3">
+        <div class="grid4">
           <div class="feature">
             <div class="fi">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -972,6 +972,18 @@
             <h3>代码搜索</h3>
             <p>类似 SAP GUI 的跨程序搜索，会连同主程序下的 INCLUDE 一起查找与替换，比 ADT 仅查当前程序更实用。</p>
             <div class="where"><strong>入口：</strong>菜单“ABAP 代码搜索” / <kbd>Ctrl+Shift+H</kbd>，或 <kbd>Ctrl+H</kbd> 搜索对话框的第一个标签页。</div>
+          </div>
+
+          <div class="feature">
+            <div class="fi">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.6"></circle>
+                <path d="M4.8 20c0-3.6 3.2-5.8 7.2-5.8s7.2 2.2 7.2 5.8"></path>
+              </svg>
+            </div>
+            <h3>登录信息可修改</h3>
+            <p>SAP 项目登录时，客户端（Client）、用户名与语言默认被 ADT 设为只读、只能输入密码；插件将其放开为可编辑，并可按配置自动带入默认用户名。</p>
+            <div class="where"><strong>位置：</strong>登录对话框中的用户名 / 客户端 / 语言输入框；“SAP ADT 扩展”首选项页的“SAP 项目登录”组可配置默认用户名。</div>
           </div>
         </div>
 

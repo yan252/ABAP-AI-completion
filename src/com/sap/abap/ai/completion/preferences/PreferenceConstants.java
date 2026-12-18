@@ -84,6 +84,13 @@ public final class PreferenceConstants {
     // === Prompt Cache ===
     public static final String PROMPT_CACHE_ENABLED = "promptCacheEnabled";
 
+    // === SAP Project Logon ===
+    /**
+     * SAP 项目登录对话框中带入的默认用户名。留空表示不改写用户名，
+     * 仅把原本只读的用户名输入框改为可编辑。
+     */
+    public static final String DEFAULT_LOGON_USER = "defaultLogonUser";
+
     // === SAP Connection Settings ===
     /**
      * abap-cli(abapGit)连接 URL(可选)，如 https://s4devapp.sap.com.cn:1443。
