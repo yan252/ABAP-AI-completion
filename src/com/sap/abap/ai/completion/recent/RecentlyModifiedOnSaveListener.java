@@ -25,8 +25,6 @@ import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.navigator.CommonNavigator;
 import org.eclipse.ui.navigator.CommonViewer;
-import org.eclipse.ui.navigator.INavigatorContentDescriptor;
-import org.eclipse.ui.navigator.INavigatorContentService;
 import org.eclipse.ui.part.FileEditorInput;
 import org.eclipse.ui.texteditor.IDocumentProvider;
 import org.eclipse.ui.texteditor.ITextEditor;
@@ -53,10 +51,6 @@ public class RecentlyModifiedOnSaveListener implements IPartListener2 {
 
     /** Project Explorer 视图 ID。 */
     private static final String PROJECT_EXPLORER_ID = "org.eclipse.ui.navigator.ProjectExplorer";
-
-    /** 本插件 navigatorContent 扩展 ID。 */
-    private static final String EXTENSION_ID =
-            "com.sap.abap.ai.completion.recentlyModifiedContent";
 
     /** 同一对象在该时间窗口内重复保存只处理一次（防止 dirty 事件重复触发）。 */
     private static final long DEDUP_WINDOW_MS = 5000;
@@ -227,7 +221,7 @@ public class RecentlyModifiedOnSaveListener implements IPartListener2 {
                             if (view instanceof CommonNavigator) {
                                 anyView = true;
                                 CommonNavigator navigator = (CommonNavigator) view;
-                                ensureExtensionActive(navigator);
+                                NavigatorUtil.ensureExtensionActive(navigator);
                                 CommonViewer viewer = navigator.getCommonViewer();
                                 if (viewer != null && viewer.getControl() != null
                                         && !viewer.getControl().isDisposed()) {
@@ -251,31 +245,11 @@ public class RecentlyModifiedOnSaveListener implements IPartListener2 {
     }
 
     /**
-     * 确保 CNF 已激活本插件的 navigatorContent 扩展。
-     *
-     * <p>注意：activateExtensions 只需做一次——后续保存不要再调用，否则会触发
-     * CNF 重建整个 content pipeline，导致 ADT 的 Project Explorer 暂时清空
-     * 所有连接（重启 Eclipse 才恢复）。</p>
+     * 确保 CNF 已激活本插件的 navigatorContent 扩展（实现见
+     * {@link NavigatorUtil#ensureExtensionActive}）。
      */
     private static void ensureExtensionActive(CommonNavigator navigator) {
-        try {
-            INavigatorContentService service = navigator.getNavigatorContentService();
-            if (service == null) return;
-
-            if (service.isActive(EXTENSION_ID)) {
-                return; // 已激活过，不再重复
-            }
-
-            logInfo("extension not active yet, activating now...");
-            INavigatorContentDescriptor[] activated =
-                    service.getActivationService().activateExtensions(
-                            new String[] { EXTENSION_ID }, true);
-            // 注意：不调 service.update()——它会重建整个 pipeline，可能影响 ADT
-            logInfo("activateExtensions returned " + activated.length
-                    + " descriptor(s), isActive now=" + service.isActive(EXTENSION_ID));
-        } catch (Throwable t) {
-            logInfo("ensureExtensionActive failed: " + t.getMessage());
-        }
+        NavigatorUtil.ensureExtensionActive(navigator);
     }
 
     /** 记录流程关键节点：INFO 级、无条件写入 Error Log 视图。 */

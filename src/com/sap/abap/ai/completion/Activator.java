@@ -21,6 +21,7 @@ import org.osgi.framework.BundleContext;
 import com.sap.abap.ai.completion.editor.AICompletionListener;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
 import com.sap.abap.ai.completion.preferences.PluginLocale;
+import com.sap.abap.ai.completion.recent.RecentlyModifiedLinkHelper;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedOnSaveListener;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
 import com.sap.abap.ai.completion.ui.AdtLogonUserHook;
@@ -73,6 +74,11 @@ public class Activator extends AbstractUIPlugin implements IStartup {
         super.start(context);
         plugin = this;
 
+        // 把 Project Explorer 的 "Show In → Project Explorer" / "Link with Editor"
+        // 重定向到本插件的 "Recently Modified" 节点：移除 ADT 标准的 link helper，
+        // 避免它同时把 Favorite Packages / System Library 下的节点作为定位结果。
+        RecentlyModifiedLinkHelper.disableAdtProjectExplorerLinkHelper();
+
         // 自动补全与接口日志级别的默认值仅在首次安装时生效（PreferenceInitializer）；
         // 此后尊重用户在首选项中保存的值，不再每次启动强制覆盖。
         IPreferenceStore store = getPreferenceStore();
@@ -117,6 +123,8 @@ public class Activator extends AbstractUIPlugin implements IStartup {
             // 让 SAP 项目登录对话框中的用户名 / Client / 语言可编辑（幂等）
             AdtLogonUserHook.install();
             registerWindowListenerAndAttach();
+            // 监听 "Show In" 命令，用于区分显式 Show In 与 Link with Editor 的自动定位
+            RecentlyModifiedLinkHelper.installShowInListener();
         });
     }
 
@@ -263,6 +271,8 @@ public class Activator extends AbstractUIPlugin implements IStartup {
             AdtLogonUserHook.install();
             registerWindowListenerAndAttach();
         });
+        // 监听 "Show In" 命令，用于区分显式 Show In 与 Link with Editor 的自动定位
+        Display.getDefault().asyncExec(RecentlyModifiedLinkHelper::installShowInListener);
         // 确保 "事务码收藏" 的 CNF 扩展已激活并刷新，使节点在项目打开时即显示
         com.sap.abap.ai.completion.tcode.TcodeFavoriteInitializer.scheduleActivation();
     }

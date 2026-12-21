@@ -363,11 +363,31 @@
       </menuContribution>
    </extension>
 
+   <!-- "Recently Modified" 的 link helper：把编辑器的
+        "Show In → Project Explorer" 与 Project Explorer 工具栏的
+        "Link with Editor" 定位到 "Recently Modified" 下的对象节点
+        （对象不在其中时先加入并置顶）。 -->
+   <extension point="org.eclipse.ui.navigator.linkHelper">
+      <linkHelper
+            class="com.sap.abap.ai.completion.recent.RecentlyModifiedLinkHelper"
+            id="com.sap.abap.ai.completion.recent.linkHelper">
+         <editorInputEnablement>
+            <instanceof value="org.eclipse.ui.IEditorInput"/>
+         </editorInputEnablement>
+      </linkHelper>
+   </extension>
+
    <extension point="org.eclipse.ui.navigator.viewer">
       <viewerContentBinding viewerId="org.eclipse.ui.navigator.ProjectExplorer">
          <includes>
             <contentExtension pattern="com.sap.abap.ai.completion.recentlyModifiedContent"/>
             <contentExtension pattern="com.sap.abap.ai.completion.tcodeFavoritesContent"/>
+            <!-- link helper 同样需要在 viewer 的 content binding 中可见（与 ADT 的
+                 com.sap.adt.projectexplorer.ui.GenericLinkHelper 声明方式一致），
+                 否则 LinkHelperService 不会调用它。 -->
+            <contentExtension
+                  isRoot="false"
+                  pattern="com.sap.abap.ai.completion.recent.linkHelper"/>
          </includes>
       </viewerContentBinding>
    </extension>

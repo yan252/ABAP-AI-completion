@@ -65,6 +65,35 @@ public final class RecentlyModifiedStore {
         return list == null ? Collections.emptyList() : new ArrayList<>(list);
     }
 
+    /** 该项目下是否已记录指定对象（按 name + type 判定，与 add 的去重规则一致）。 */
+    public synchronized boolean contains(String projectName, String name, String type) {
+        List<RecentlyModifiedEntry> list = projectEntries.get(projectName);
+        if (list == null || name == null) return false;
+        for (RecentlyModifiedEntry entry : list) {
+            if (entry.getName().equals(name)
+                    && (type == null || type.equals(entry.getType()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 该项目下是否已记录同名对象（忽略 type）。
+     *
+     * <p>同一对象可能以不同 type 记录（如类的 Global Class 页 CLAS/OC 与
+     * Local Types 页 CLAS/I），按名称判断可避免 "Show In / Link with Editor"
+     * 反复新增重复条目。</p>
+     */
+    public synchronized boolean containsName(String projectName, String name) {
+        List<RecentlyModifiedEntry> list = projectEntries.get(projectName);
+        if (list == null || name == null) return false;
+        for (RecentlyModifiedEntry entry : list) {
+            if (entry.getName().equals(name)) return true;
+        }
+        return false;
+    }
+
     /**
      * 记录一次保存：存在则移除旧条目再插到队首（"移动到最前"）。
      * 类型过滤由调用方负责（这里只做存储 + 去重 + 截断）。
