@@ -958,8 +958,8 @@
               </svg>
             </div>
             <h3>最近修改程序</h3>
-            <p>最近保存修改的 ABAP 对象会集中显示在项目树顶部，方便快速回到刚改过的程序。</p>
-            <div class="where"><strong>位置：</strong>项目树中的“最近修改”节点。</div>
+            <p>最近保存修改的 ABAP 对象会集中显示在项目树顶部，方便快速回到刚改过的程序。编辑器中的 Show in → Project Explorer 以及项目树右上角的 “Link with Editor” 会直接在“最近修改”下定位当前对象（尚未记录时先加入并置顶），不再去 Favorite Packages / SYSTEM Library 中查找。</p>
+            <div class="where"><strong>位置：</strong>项目树中的“最近修改”节点；编辑器右键 Show in → Project Explorer，以及项目树工具栏的 “Link with Editor” 按钮。</div>
           </div>
 
           <div class="feature">
@@ -982,7 +982,7 @@
               </svg>
             </div>
             <h3>登录信息可修改</h3>
-            <p>SAP 项目登录时，客户端（Client）、用户名与语言默认被 ADT 设为只读、只能输入密码；插件将其放开为可编辑，并可按配置自动带入默认用户名。</p>
+            <p>SAP 项目登录时，客户端（Client）、用户名与语言默认被 ADT 设为只读、只能输入密码；插件将其放开为可编辑，并可按配置自动带入默认用户名。登录时输入的密码也会按 ADT 目标（destination）保存，下次登录同一项目自动回填；登录失败时会自动清除已保存的密码。</p>
             <div class="where"><strong>位置：</strong>登录对话框中的用户名 / 客户端 / 语言输入框；“SAP ADT 扩展”首选项页的“SAP 项目登录”组可配置默认用户名。</div>
           </div>
         </div>
