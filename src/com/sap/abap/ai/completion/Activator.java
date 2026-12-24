@@ -24,6 +24,7 @@ import com.sap.abap.ai.completion.preferences.PluginLocale;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedLinkHelper;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedOnSaveListener;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.ui.AbapRunClientHook;
 import com.sap.abap.ai.completion.ui.AdtLogonUserHook;
 
 public class Activator extends AbstractUIPlugin implements IStartup {
@@ -122,6 +123,8 @@ public class Activator extends AbstractUIPlugin implements IStartup {
         Display.getDefault().asyncExec(() -> {
             // 让 SAP 项目登录对话框中的用户名 / Client / 语言可编辑（幂等）
             AdtLogonUserHook.install();
+            // F8 运行前询问目标 Client（Client 未修改时不改变标准行为）
+            AbapRunClientHook.install();
             registerWindowListenerAndAttach();
             // 监听 "Show In" 命令，用于区分显式 Show In 与 Link with Editor 的自动定位
             RecentlyModifiedLinkHelper.installShowInListener();
@@ -269,6 +272,7 @@ public class Activator extends AbstractUIPlugin implements IStartup {
         log.log(new Status(IStatus.INFO, PLUGIN_ID, "earlyStartup: backup registration"));
         Display.getDefault().asyncExec(() -> {
             AdtLogonUserHook.install();
+            AbapRunClientHook.install();
             registerWindowListenerAndAttach();
         });
         // 监听 "Show In" 命令，用于区分显式 Show In 与 Link with Editor 的自动定位

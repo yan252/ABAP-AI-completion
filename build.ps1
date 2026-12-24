@@ -6,7 +6,7 @@ $src = "$proj\src"
 # ("Unresolved compilation problems") which crash the bundle activator at runtime.
 $bin = "$proj\_build"
 $dist = "$proj\dist"
-$jarPath = "$dist\com.sap.abap.ai.completion_1.2.84.jar"
+$jarPath = "$dist\com.sap.abap.ai.completion_1.2.94.jar"
 
 $ecj = "$proj\lib\ecj-4.34.jar"
 $p2Pool = "D:\Users\96000217\eclipse\plugins"
@@ -46,6 +46,9 @@ $deps = @(
     "$p2Pool\org.eclipse.equinox.registry_*.jar"
     "$p2Pool\org.eclipse.emf.ecore_*.jar"
     "$p2Pool\com.sap.conn.jco_*.jar"
+    "$p2Pool\org.eclipse.debug.core_*.jar"
+    "$p2Pool\org.eclipse.debug.ui_*.jar"
+    "$p2Pool\org.eclipse.core.runtime_*.jar"
 )
 
 Write-Host "=== Cleaning old bin ==="

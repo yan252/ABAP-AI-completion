@@ -391,5 +391,18 @@
          </includes>
       </viewerContentBinding>
    </extension>
+   <!-- 接管 ADT 的运行命令：F8 键绑定 / 工具栏 Run 在执行程序前询问目标 Client。
+        Client 未修改时仍调用 ADT 原生启动快捷键，行为与标准 F8 一致。 -->
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            class="com.sap.abap.ai.completion.ui.RunAbapApplicationHandler"
+            commandId="com.sap.adt.sapgui.ui.runApplication.run">
+         <enabledWhen>
+            <with variable="activeEditor">
+               <instanceof value="org.eclipse.ui.IEditorPart"/>
+            </with>
+         </enabledWhen>
+      </handler>
+   </extension>
 
 </plugin>

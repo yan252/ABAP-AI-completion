@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: ABAP AI Completion
 Bundle-SymbolicName: com.sap.abap.ai.completion; singleton:=true
-Bundle-Version: 1.2.84
+Bundle-Version: 1.2.94
 Bundle-Activator: com.sap.abap.ai.completion.Activator
 Bundle-Vendor: SAP ABAP AI Tools
 Bundle-Localization: plugin
@@ -14,7 +14,8 @@ Require-Bundle: org.eclipse.ui,org.eclipse.core.runtime,
  org.eclipse.ui.forms,org.eclipse.swt,org.eclipse.equinox.preferences,
  org.eclipse.core.commands,org.eclipse.core.variables,
  org.eclipse.core.expressions,org.eclipse.core.filebuffers,
- org.eclipse.search,org.eclipse.osgi,com.sap.conn.jco
+ org.eclipse.search,org.eclipse.osgi,com.sap.conn.jco,
+ org.eclipse.debug.core
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Export-Package: com.sap.abap.ai.completion,
  com.sap.abap.ai.completion.client,

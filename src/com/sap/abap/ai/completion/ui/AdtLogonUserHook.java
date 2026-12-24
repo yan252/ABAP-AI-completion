@@ -35,8 +35,9 @@ import com.sap.abap.ai.completion.preferences.PreferenceConstants;
  * LogonInputDialog 或新建项目向导）显示时，从控件树中找到
  * {@code com.sap.adt.destinations.ui.internal.logon.LogonDataComposite}，
  * 反射取出其中的 {@code textUser} / {@code textClient} / {@code textLanguage} /
- * {@code textPassword} 控件（ADT 通过 {@code SWTUtil.setEditable} 关闭了可编辑性），
- * 重新打开可编辑并写入默认用户名 / 已保存的密码。</p>
+ * {@code textPassword} 控件（ADT 通过 {@code SWTUtil.setEditable} 关闭了可编辑性，
+ * 并在只读状态下把文字画成灰色），重新打开可编辑、把配色恢复成普通输入框
+ * 并写入默认用户名 / 已保存的密码。</p>
  *
  * <p>密码保存：ADT 的「登录」按钮由 JFace 先注册监听，点击后对话框会同步关闭并销毁控件，
  * 因此在按钮上追加的监听读不到密码。这里改为在 Display 上注册 SWT.Selection 过滤器
@@ -314,22 +315,54 @@ public final class AdtLogonUserHook {
      */
     private static void makeEditable(Object target) {
         if (target instanceof Text) {
-            Text text = (Text) target;
-            if (text.isDisposed()) return;
-            if (!text.getEditable()) text.setEditable(true);
-            if (!text.getEnabled()) text.setEnabled(true);
+            makeEditable((Text) target);
         } else if (target instanceof StyledText) {
-            StyledText text = (StyledText) target;
-            if (text.isDisposed()) return;
-            if (!text.getEditable()) text.setEditable(true);
-            if (!text.getEnabled()) text.setEnabled(true);
+            makeEditable((StyledText) target);
         } else if (target instanceof TextViewer) {
-            StyledText text = ((TextViewer) target).getTextWidget();
-            if (text != null && !text.isDisposed()) {
-                if (!text.getEditable()) text.setEditable(true);
-                if (!text.getEnabled()) text.setEnabled(true);
-            }
+            makeEditable(((TextViewer) target).getTextWidget());
         }
+    }
+
+    private static void makeEditable(Text text) {
+        if (text == null || text.isDisposed()) {
+            return;
+        }
+        if (!text.getEditable()) {
+            text.setEditable(true);
+        }
+        if (!text.getEnabled()) {
+            text.setEnabled(true);
+        }
+        restoreInputColors(text);
+    }
+
+    private static void makeEditable(StyledText text) {
+        if (text == null || text.isDisposed()) {
+            return;
+        }
+        if (!text.getEditable()) {
+            text.setEditable(true);
+        }
+        if (!text.getEnabled()) {
+            text.setEnabled(true);
+        }
+        restoreInputColors(text);
+    }
+
+    /**
+     * 把 ADT 只读状态下的灰色文字 / 灰色背景恢复成普通输入框的配色。
+     *
+     * <p>ADT 关闭可编辑性时会把控件前景改成灰色（Windows 上只读输入框的背景
+     * 也会画成灰色），只恢复可编辑性文字仍然是灰色。这里按当前主题的
+     * 「列表前景 / 列表背景」重新着色，即普通可编辑输入框的颜色。</p>
+     */
+    private static void restoreInputColors(Control control) {
+        if (control == null || control.isDisposed()) {
+            return;
+        }
+        Display display = control.getDisplay();
+        control.setForeground(display.getSystemColor(SWT.COLOR_LIST_FOREGROUND));
+        control.setBackground(display.getSystemColor(SWT.COLOR_LIST_BACKGROUND));
     }
 
     private static Text asText(Object value) {
