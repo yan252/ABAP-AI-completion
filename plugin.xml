@@ -278,7 +278,7 @@
    </extension>
 
    <!-- Context menus of the "Favorite Transactions" nodes.
-        Root node: Add / Delete; transaction entry: Execute / Delete.
+        Root node: Add; transaction entry: Execute / Remove Favorite.
         Uses popup:org.eclipse.ui.popup.any with allPopups="true" (the same
         robust pattern as the ABAP editor context menu) gated by visibleWhen
         on our node classes, so the items only appear on these nodes. -->
@@ -342,22 +342,15 @@
                </and>
             </visibleWhen>
          </command>
-         <!-- Delete: on the root node (list picker) or on entry/entries -->
+         <!-- Remove Favorite: only on transaction entry/entries
+              （根节点上不提供，避免"收藏事务码"目录右键出现移除收藏） -->
          <command
                commandId="com.sap.abap.ai.completion.tcode.delete"
                style="push">
             <visibleWhen checkEnabled="false">
-               <or>
-                  <and>
-                     <count value="1"/>
-                     <iterate ifEmpty="false">
-                        <instanceof value="com.sap.abap.ai.completion.tcode.TcodeFavoriteRoot"/>
-                     </iterate>
-                  </and>
-                  <iterate ifEmpty="false">
-                     <instanceof value="com.sap.abap.ai.completion.tcode.TcodeFavoriteEntry"/>
-                  </iterate>
-               </or>
+               <iterate ifEmpty="false">
+                  <instanceof value="com.sap.abap.ai.completion.tcode.TcodeFavoriteEntry"/>
+               </iterate>
             </visibleWhen>
          </command>
       </menuContribution>
