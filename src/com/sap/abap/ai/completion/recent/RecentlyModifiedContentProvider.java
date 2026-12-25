@@ -177,6 +177,7 @@ public class RecentlyModifiedContentProvider implements ITreeContentProvider {
         // 兜底安装菜单守卫：正常情况下 inputChanged 已安装，此处防止漏装。
         if (viewer instanceof Viewer) {
             RecentlyModifiedActionProvider.installMenuGuard((Viewer) viewer);
+            RecentlyModifiedOpenGuard.install((Viewer) viewer);
         }
 
         java.util.ArrayList<Object> nodes = new java.util.ArrayList<>();
@@ -273,6 +274,9 @@ public class RecentlyModifiedContentProvider implements ITreeContentProvider {
         // 走这里而不是依赖 actionProvider.fillContextMenu：后者能否被 CNF 调用
         // 取决于对 ADT 子节点的适用性判断，1.2.4 实测对子节点不触发。
         RecentlyModifiedActionProvider.installMenuGuard(viewer);
+        // INCLUDE 下的 FORM 子节点双击时 ADT 会按主程序路径打开并报 404，
+        // 这里安装打开守卫，改为打开 INCLUDE 并定位到 FORM。
+        RecentlyModifiedOpenGuard.install(viewer);
     }
 }
 
