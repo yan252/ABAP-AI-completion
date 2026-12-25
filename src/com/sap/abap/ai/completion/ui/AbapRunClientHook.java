@@ -212,7 +212,7 @@ public final class AbapRunClientHook {
     }
 
     /**
-     * 弹出 SAP 项目选择对话框并按用户选择处理。
+     * 选择 SAP 项目并运行；只有一个候选项目时直接使用该项目，不再弹窗。
      *
      * @return {@link #OUTCOME_SKIP} / {@link #OUTCOME_STANDARD} /
      *         {@link #OUTCOME_CUSTOM} / {@link #OUTCOME_CANCEL}
@@ -228,41 +228,49 @@ public final class AbapRunClientHook {
         for (IProject project : candidates) {
             names.append(names.length() == 0 ? "" : ", ").append(project.getName());
         }
-        log("showing project dialog for " + scoped.name + ", projects=[" + names + "]");
+        log("project candidates for " + scoped.name + ", projects=[" + names + "]");
 
-        // 默认选中上次为当前代码项目选择的运行项目（仍在候选列表里时才使用）
-        String defaults = scoped.project.getName();
-        String remembered =
-                AdtProjectRunSupport.getRememberedRunProject(scoped.project.getName());
-        if (!remembered.isEmpty() && findByProjectName(candidates, remembered) != null) {
-            defaults = remembered;
-        }
-        log("default selected project=" + defaults
-                + (remembered.isEmpty() ? "" : " (remembered=" + remembered + ")"));
-
-        RunProgramProjectDialog dialog = new RunProgramProjectDialog(shell, scoped.name,
-                candidates, defaults);
-        String outcome;
-        if (dialog.open() != org.eclipse.jface.window.Window.OK) {
-            log("dialog cancelled");
-            outcome = OUTCOME_CANCEL;
+        String selected;
+        if (candidates.size() == 1) {
+            selected = candidates.get(0).getName();
+            log("only one candidate project (" + selected + "), running directly");
         } else {
-            String selected = dialog.getSelectedProjectName();
-            if (selected != null) {
-                AdtProjectRunSupport.rememberRunProject(scoped.project.getName(), selected);
+            // 默认选中上次为当前代码项目选择的运行项目（仍在候选列表里时才使用）
+            String defaults = scoped.project.getName();
+            String remembered =
+                    AdtProjectRunSupport.getRememberedRunProject(scoped.project.getName());
+            if (!remembered.isEmpty() && findByProjectName(candidates, remembered) != null) {
+                defaults = remembered;
             }
-            if (selected == null || selected.equals(scoped.project.getName())) {
-                log("selected current project (" + selected + "), using standard run");
-                outcome = OUTCOME_STANDARD;
+            log("default selected project=" + defaults
+                    + (remembered.isEmpty() ? "" : " (remembered=" + remembered + ")"));
+
+            RunProgramProjectDialog dialog = new RunProgramProjectDialog(shell, scoped.name,
+                    candidates, defaults);
+            if (dialog.open() != org.eclipse.jface.window.Window.OK) {
+                log("dialog cancelled");
+                lastFlowAt = System.currentTimeMillis();
+                lastFlowOutcome = OUTCOME_CANCEL;
+                return OUTCOME_CANCEL;
+            }
+            selected = dialog.getSelectedProjectName();
+        }
+
+        if (selected != null) {
+            AdtProjectRunSupport.rememberRunProject(scoped.project.getName(), selected);
+        }
+        String outcome;
+        if (selected == null || selected.equals(scoped.project.getName())) {
+            log("selected current project (" + selected + "), using standard run");
+            outcome = OUTCOME_STANDARD;
+        } else {
+            final IProject target = findByProjectName(candidates, selected);
+            if (target == null) {
+                log("selected project not found: " + selected);
+                outcome = OUTCOME_CANCEL;
             } else {
-                final IProject target = findByProjectName(candidates, selected);
-                if (target == null) {
-                    log("selected project not found: " + selected);
-                    outcome = OUTCOME_CANCEL;
-                } else {
-                    Display.getDefault().asyncExec(() -> runInProject(editor, scoped, target));
-                    outcome = OUTCOME_CUSTOM;
-                }
+                Display.getDefault().asyncExec(() -> runInProject(editor, scoped, target));
+                outcome = OUTCOME_CUSTOM;
             }
         }
         lastFlowAt = System.currentTimeMillis();
