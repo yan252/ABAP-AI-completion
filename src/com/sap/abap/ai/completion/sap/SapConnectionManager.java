@@ -16,6 +16,7 @@ import com.sap.conn.jco.JCoException;
 import com.sap.conn.jco.ext.DestinationDataEventListener;
 import com.sap.conn.jco.ext.DestinationDataProvider;
 import com.sap.conn.jco.ext.Environment;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * SAP 连接(JCo 目标)管理。
@@ -330,7 +331,7 @@ public final class SapConnectionManager {
         try {
             Activator activator = Activator.getDefault();
             if (activator != null) {
-                activator.getLog().log(
+                PluginLog.getLog().log(
                         new Status(severity, Activator.PLUGIN_ID, text, t));
             }
         } catch (Throwable ignored) {

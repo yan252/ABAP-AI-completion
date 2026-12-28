@@ -15,6 +15,7 @@ import org.eclipse.ui.navigator.CommonViewer;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "事务码收藏" 节点的内容提供器。
@@ -27,7 +28,7 @@ public class TcodeFavoriteContentProvider implements ITreeContentProvider {
 
     private static final Object[] EMPTY = new Object[0];
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     /** ADT ABAP 项目 nature（IAdtCoreProject.ABAP_PROJECT_NATURE 的常量值）。 */
     private static final String ABAP_PROJECT_NATURE = "com.sap.adt.abapnature";

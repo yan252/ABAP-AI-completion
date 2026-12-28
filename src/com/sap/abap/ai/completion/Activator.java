@@ -19,6 +19,7 @@ import org.eclipse.ui.plugin.AbstractUIPlugin;
 import org.osgi.framework.BundleContext;
 
 import com.sap.abap.ai.completion.editor.AICompletionListener;
+import com.sap.abap.ai.completion.logging.PluginLog;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
 import com.sap.abap.ai.completion.preferences.PluginLocale;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedLinkHelper;
@@ -109,8 +110,8 @@ public class Activator extends AbstractUIPlugin implements IStartup {
             PluginLocale.syncEclipseIniNl(uiLang);
         }
 
-        // 输出启动日志到 Eclipse Error Log（不依赖插件自身日志级别）
-        ILog log = Platform.getLog(getBundle());
+        // 输出启动日志到 Eclipse Error Log（受日志级别控制，级别 0 时不记录）
+        ILog log = PluginLog.getLog();
         log.log(new Status(IStatus.INFO, PLUGIN_ID,
                 "ABAP AI Completion plugin started. autoCompletion="
                         + store.getBoolean(PreferenceConstants.AUTO_COMPLETION_ENABLED)
@@ -136,7 +137,7 @@ public class Activator extends AbstractUIPlugin implements IStartup {
      * 并尝试将自动补全监听器附加到当前激活的 ABAP 编辑器。
      */
     private void registerWindowListenerAndAttach() {
-        ILog log = Platform.getLog(getBundle());
+        ILog log = PluginLog.getLog();
         try {
             IWorkbench workbench = PlatformUI.getWorkbench();
             if (workbench == null) {
@@ -195,7 +196,7 @@ public class Activator extends AbstractUIPlugin implements IStartup {
                 @Override
                 public void pageOpened(IWorkbenchPage page) {
                     if (registerPartListeners(page, listener, recentListener)) {
-                        Platform.getLog(getBundle()).log(new Status(IStatus.INFO, PLUGIN_ID,
+                        PluginLog.getLog().log(new Status(IStatus.INFO, PLUGIN_ID,
                                 "pageOpened: part listener registered"));
                     }
                 }
@@ -213,7 +214,7 @@ public class Activator extends AbstractUIPlugin implements IStartup {
             // 尝试附加到当前激活编辑器
             listener.attachToActiveEditor();
         } catch (Exception e) {
-            Platform.getLog(getBundle()).log(new Status(IStatus.ERROR, PLUGIN_ID,
+            PluginLog.getLog().log(new Status(IStatus.ERROR, PLUGIN_ID,
                     "attachListenerToWindow failed: " + e.getMessage(), e));
         }
     }
@@ -268,7 +269,7 @@ public class Activator extends AbstractUIPlugin implements IStartup {
     public void earlyStartup() {
         // earlyStartup 作为备份机制：如果 start() 中的 asyncExec 因工作台未就绪而失败，
         // 这里再尝试一次注册窗口监听器并附加。
-        ILog log = Platform.getLog(getBundle());
+        ILog log = PluginLog.getLog();
         log.log(new Status(IStatus.INFO, PLUGIN_ID, "earlyStartup: backup registration"));
         Display.getDefault().asyncExec(() -> {
             AdtLogonUserHook.install();

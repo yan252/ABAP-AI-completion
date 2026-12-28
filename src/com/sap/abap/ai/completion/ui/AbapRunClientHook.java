@@ -38,6 +38,7 @@ import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.codesearch.CodeSearchContext;
 import com.sap.abap.ai.completion.recent.AdtObjectResolver;
 import com.sap.abap.ai.completion.sap.AdtProjectRunSupport;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * F8 运行增强：运行 ABAP 程序前询问使用哪个 SAP 项目（连接）。
@@ -635,7 +636,7 @@ public final class AbapRunClientHook {
 
     private static void log(String message) {
         try {
-            Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID))
+            PluginLog.getLog()
                     .log(new Status(IStatus.INFO, Activator.PLUGIN_ID,
                             "[RunOnClient] " + message));
         } catch (Throwable ignored) {

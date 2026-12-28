@@ -183,11 +183,30 @@ function hasTextElements(xml) {
 }
 
 /**
+ * Checks once whether this release exposes the text-elements ADT service.
+ * ECC / older NetWeaver answers 404 "Resource … does not exist".
+ */
+async function probeTextService(client, program) {
+    try {
+        await client.httpClient.request(
+            `/sap/bc/adt/textelements/programs/${String(program).toLowerCase()}`,
+            { method: 'GET', headers: { Accept: 'application/*' } },
+        );
+        return true;
+    } catch (e) {
+        const status = e?.err ?? e?.status ?? e?.statusCode;
+        if (status === 404) return false;
+        if (/does not exist/i.test(String(e?.message ?? ''))) return false;
+        return true; // any other error — assume the service is there
+    }
+}
+
+/**
  * Resolves one input file to `{object}`, `{kind}`, `{url}` and — for a main
  * program with text elements — `{textUrl}`.
  * Returns `{skipped: '<reason>'}` for files that hold no activatable object.
  */
-async function resolveObject(file) {
+async function resolveObject(file, env = {}) {
     const base = path.basename(file).toLowerCase();
 
     if (base.endsWith('.prog.abap') || base.endsWith('.prog.xml')) {
@@ -209,8 +228,21 @@ async function resolveObject(file) {
         // The textpool of a main program is an activatable object of its own
         // (`adtcore:type="PROG/PX"`) and must be part of the batch. An INCLUDE
         // has none — SAP answers "You cannot edit text elements for includes".
+        //
+        // The text-elements service only exists as of S/4HANA (or a recent
+        // NetWeaver release). ECC answers 404 "Resource … does not exist" for
+        // it, and prog-xml-push then writes the text pool through ABAP
+        // (`INSERT TEXTPOOL … STATE 'A'`, already active). Referencing a
+        // non-existent PROG/PX object here would fail the whole batch activation
+        // on ECC, so the reference is added only when the service really exists.
         if (o.kind === 'PROG/P' && hasTextElements(xml)) {
-            o.textUrl = `/sap/bc/adt/textelements/programs/${object.toLowerCase()}`;
+            const available = env.ensureTextService ? await env.ensureTextService(object) : true;
+            if (available) {
+                o.textUrl = `/sap/bc/adt/textelements/programs/${object.toLowerCase()}`;
+            } else {
+                o.textServiceNote = 'text elements: ADT service not available on this system — ' +
+                    'PROG/PX activation reference skipped (text pool was written directly by prog-xml-push)';
+            }
         }
         return o;
     }
@@ -333,7 +365,9 @@ function referenceOf(o) {
     // inactive). So we always emit type; for root objects (PROG/P, FUGR/F)
     // the parentUri defaults to the object's own URL.
     const parentUri = o.parentUri || o.url;
-    return `<adtcore:objectReference adtcore:uri="${o.url}"`
+    const context = o.kind === 'PROG/I' && o.context
+        ? `?context=${encodeURIComponent(o.context)}` : '';
+    return `<adtcore:objectReference adtcore:uri="${o.url}${context}"`
         + ` adtcore:type="${o.kind}"`
         + ` adtcore:parentUri="${parentUri}"`
         + ` adtcore:name="${o.object}"/>`;
@@ -473,10 +507,18 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
         //    .prog.abap and its .prog.xml, so dedupe on the object URL).
         const results = [];
         const byUrl = new Map();
+        // Text-elements service availability — probed once, then reused.
+        let textService = undefined;
+        const env = {
+            ensureTextService: async (program) => {
+                if (textService === undefined) textService = await probeTextService(client, program);
+                return textService;
+            },
+        };
         for (const f of files) {
             let o;
             try {
-                o = await resolveObject(f);
+                o = await resolveObject(f, env);
             } catch (e) {
                 results.push({ file: f, action: 'failed', error: e?.message ?? String(e), stages: [] });
                 continue;
@@ -494,6 +536,7 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
             o.extraFiles = [];
             o.action = 'pending';
             o.stages = [`resolved: ${o.object} (${o.kind}) @ ${o.url}`];
+            if (o.textServiceNote) o.stages.push(o.textServiceNote);
             byUrl.set(o.url.toLowerCase(), o);
             results.push(o);
 
@@ -538,6 +581,7 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                     || progs[0];
                 if (chosen) {
                     o.parentUri = chosen['adtcore:uri'];
+                    o.context = String(chosen['adtcore:uri'] ?? '');
                     o.stages.push(`parent: ${chosen['adtcore:name']}`);
                 } else {
                     o.stages.push('parent: none found — activating without parentUri');
@@ -572,14 +616,23 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                     const res = await postActivation(client, pending, refFn);
                     xml = typeof res.body === 'string' ? res.body : JSON.stringify(res.body ?? '');
                 } catch (e) {
+                    const reason = e?.message ?? String(e);
                     const uri = e?.properties?.URI ?? e?.properties?.uri;
-                    const idx = uri
+                    let idx = uri
                         ? pending.findIndex(o => o.url.toLowerCase() === String(uri).toLowerCase())
                         : -1;
                     if (idx < 0) {
+                        // Some releases omit URI from an object-specific error (for
+                        // example "Select a master program for include Z...").
+                        // The object name still identifies the single culprit.
+                        idx = pending.findIndex(o => {
+                            const name = String(o.object ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            return name && new RegExp(`(^|[^A-Z0-9_])${name}([^A-Z0-9_]|$)`, 'i').test(reason);
+                        });
+                    }
+                    if (idx < 0) {
                         // Not a per-object problem (auth, outage, …) — give up and
                         // report every remaining object as failed.
-                        const reason = e?.message ?? String(e);
                         for (const o of pending) {
                             o.action = 'failed';
                             o.error = `activation request failed: ${reason}`;
@@ -591,8 +644,8 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                     const o = pending[idx];
                     pending.splice(idx, 1);
                     o.action = 'failed';
-                    o.error = `locked by another user/request: ${e?.message ?? e}`;
-                    o.stages.push(`activate${tag}: REJECTED — ${e?.message ?? e}`);
+                    o.error = `activation request failed for this object: ${reason}`;
+                    o.stages.push(`activate${tag}: REJECTED — ${reason}`);
                     o.stages.push(`activate${tag}: excluded from the batch, retrying the remaining objects`);
                     continue;
                 }
@@ -641,6 +694,32 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
             }
         }
 
+        // A shared INCLUDE can refuse activation because ECC requires one
+        // master program to be selected manually. If its ALREADY ACTIVE source
+        // is identical to the imported source, no activation is necessary.
+        const normaliseSource = value => String(value ?? '')
+            .replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd();
+        for (const o of objects) {
+            if (o.action !== 'failed' || o.kind !== 'PROG/I'
+                || !String(o.file ?? '').toLowerCase().endsWith('.prog.abap')) continue;
+            try {
+                const [response, desired] = await Promise.all([
+                    client.httpClient.request(`${o.url}/source/main?version=active`, {
+                        method: 'GET', headers: { Accept: 'text/plain' },
+                    }),
+                    readText(o.file),
+                ]);
+                const active = String(response.body ?? '');
+                if (active && desired && normaliseSource(active) === normaliseSource(desired)) {
+                    o.action = 'activated';
+                    o.error = undefined;
+                    o.activeSourceMatched = true;
+                    o.stages.push('verify : active source already matches the import; '
+                        + 'master-program-specific activation is unnecessary');
+                }
+            } catch { /* no active version to compare; retain the original failure */ }
+        }
+
         // 5. Verify every activated object on its own. The batch response only
         //    proves that the activation ran; an object SAP does not know is
         //    ignored silently, so being absent from the inactive list is no
@@ -648,6 +727,7 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
         //    both questions at once, a 404 means the object does not exist.
         for (const o of objects) {
             if (o.action !== 'activated') continue;
+            if (o.activeSourceMatched) continue; // already verified by source comparison above
             // The function-pool source/main item answers 406 to a plain GET;
             // its active state is visible on the parent function group.
             const verifyUrl = /\/source\/main$/i.test(o.url) && o.parentUri ? o.parentUri : o.url;
@@ -674,6 +754,9 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                 }
             }
         }
+
+        try { await client.dropSession(); } catch { /* best effort */ }
+        try { await client.logout(); } catch { /* best effort */ }
 
         if (prettyJson) {
             process.stdout.write(JSON.stringify(results, null, 2) + '\n');

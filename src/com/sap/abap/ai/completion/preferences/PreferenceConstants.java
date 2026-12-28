@@ -103,8 +103,7 @@ public final class PreferenceConstants {
 
     // === SAP Connection Settings (JCo) ===
     /** SAP 应用服务器地址(如 10.0.0.1 或 host.example.com)。 */
-    public static final String SAP_HOST = "sapHost";
-    /** SAP 系统编号/SID 系统号(如 00)。 */
+    public static final String SAP_HOST = "sapHost";    /** SAP 系统编号/SID 系统号(如 00)。 */
     public static final String SAP_SYSTEM_NUMBER = "sapSystemNumber";
     /** SAP Client。 */
     public static final String SAP_CLIENT = "sapClient";
@@ -117,6 +116,12 @@ public final class PreferenceConstants {
     /** JCo native 库(sapjco3.dll / libsapjco3.so)所在目录(可选)。
      *  仅在 JCo 未由 OSGi fragment(com.sap.conn.jco.win32.x86_64)自动加载时需要。 */
     public static final String SAP_NATIVE_LIB_DIR = "sapNativeLibraryDir";
+
+    // === 模板导入（上次使用的值） ===
+    /** 上一次模板导入使用的 SAP 包。 */
+    public static final String IMPORT_LAST_PACKAGE = "importLastPackage";
+    /** 上一次模板导入使用的传输请求号。 */
+    public static final String IMPORT_LAST_TRANSPORT = "importLastTransport";
 
     // === Defaults for SAP Connection Settings ===
     public static final String DEFAULT_SAP_SYSTEM_NUMBER = "00";

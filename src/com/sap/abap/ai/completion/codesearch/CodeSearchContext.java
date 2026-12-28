@@ -13,6 +13,7 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.texteditor.ITextEditor;
 
 import com.sap.abap.ai.completion.recent.AdtObjectResolver;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /** ABAP program currently shown in the active editor. */
 public final class CodeSearchContext {
@@ -628,8 +629,7 @@ public final class CodeSearchContext {
     /** Writes a diagnostic entry to the Eclipse Error Log. */
     private static void log(String message) {
         try {
-            org.eclipse.core.runtime.Platform
-                    .getLog(org.eclipse.core.runtime.Platform.getBundle("com.sap.abap.ai.completion"))
+            PluginLog.getLog()
                     .log(new org.eclipse.core.runtime.Status(
                             org.eclipse.core.runtime.IStatus.INFO,
                             "com.sap.abap.ai.completion", "[CodeSearch] " + message));

@@ -19,6 +19,7 @@ import org.eclipse.ui.navigator.CommonViewer;
 import org.eclipse.ui.navigator.INavigatorContentService;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "事务码收藏" 节点的启动初始化器。
@@ -35,7 +36,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 public final class TcodeFavoriteInitializer {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     /** plugin.xml 中 navigatorContent 的扩展 ID。 */
     private static final String EXTENSION_ID =

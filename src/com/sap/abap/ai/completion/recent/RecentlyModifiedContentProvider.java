@@ -16,6 +16,7 @@ import org.eclipse.jface.viewers.Viewer;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "最近修改" 节点的内容提供器。
@@ -28,7 +29,7 @@ public class RecentlyModifiedContentProvider implements ITreeContentProvider {
 
     private static final Object[] EMPTY = new Object[0];
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static void logDebug(String msg) {
         try {

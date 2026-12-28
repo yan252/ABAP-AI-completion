@@ -57,18 +57,53 @@ import com.sap.abap.ai.completion.ui.AbapGitImportSupport.StepOutcome;
  */
 public final class MultiTabTemplateImportService {
 
-    /** 模板 zip 在 bundle 内的资源路径。 */
-    private static final String ZIP_RESOURCE_PATH = "references/ZTEMPLATE10.zip";
+    /** 模板参数：ZIP 资源、stage 解压目录、占位对象名与显示名文案键。 */
+    public static final class TemplateSpec {
 
-    /** 解压目录（相对 stage）；对应 .abap.json 的 sourceDir。 */
-    private static final String REPO_SRC_REL = "repos/ztemplate10/src";
+        /** 模板显示名文案键（ImportMessages）。 */
+        public final String titleKey;
+        /** 模板 zip 在 bundle 内的资源路径。 */
+        public final String zipResourcePath;
+        /** 解压目录（相对 stage）；对应 .abap.json 的 sourceDir。 */
+        public final String repoRel;
+        /** 主程序占位符（小写，与 ZIP 中模板主程序名一致）。 */
+        public final String placeholderLower;
+        /** 主程序占位符（大写）。 */
+        public final String placeholderUpper;
+
+        TemplateSpec(String titleKey, String zipResourcePath, String repoRel,
+                String placeholderLower) {
+            this.titleKey = titleKey;
+            this.zipResourcePath = zipResourcePath;
+            this.repoRel = repoRel;
+            this.placeholderLower = placeholderLower;
+            this.placeholderUpper = placeholderLower.toUpperCase(Locale.ROOT);
+        }
+    }
+
+    /** 简单查询处理器模板（ZTEMPLATE10）。 */
+    public static final TemplateSpec SIMPLE_QUERY = new TemplateSpec(
+            "multiTab.template.simpleQuery",
+            "references/ZTEMPLATE10.zip",
+            "repos/ztemplate10/src",
+            "ztemplate10");
+
+    /** 主从双 ALV 显示模板（ZTEMPLATE30）。 */
+    public static final TemplateSpec MASTER_DETAIL_ALV = new TemplateSpec(
+            "multiTab.template.masterDetailAlv",
+            "references/ZTEMPLATE30.zip",
+            "repos/ztemplate30/src",
+            "ztemplate30");
+
+    /** MB52 扩展字段模板（ZTEMPLATE40）：调用 MB52 取 ALV 数据后扩展自定义字段。 */
+    public static final TemplateSpec MB52_FIELD_EXTENSION = new TemplateSpec(
+            "multiTab.template.mb52Fields",
+            "references/ZTEMPLATE40.zip",
+            "repos/ztemplate40/src",
+            "ztemplate40");
 
     /** 进度对话框中的步骤总数。 */
     private static final int TOTAL_STEPS = 9;
-
-    /** 主程序占位符（与 ZIP 中现存模板主程序名一致）。 */
-    private static final String PLACEHOLDER_LOWER = "ztemplate10";
-    private static final String PLACEHOLDER_UPPER = "ZTEMPLATE10";
 
     /**
      * abapGit {@code <object>.<type>.<xml|abap>} 里本流程已能导入的类型：
@@ -82,10 +117,20 @@ public final class MultiTabTemplateImportService {
     }
 
     /**
-     * 公共入口：从菜单点击触发。
+     * 公共入口：从菜单点击触发（简单查询处理器模板）。
      * 流程：环境检查 → 输入 → 进度对话框跑 9 步 → 弹结果。
      */
     public static void runImport() {
+        runImport(SIMPLE_QUERY);
+    }
+
+    /**
+     * 按模板导入：环境检查 → 输入 → 进度对话框跑 9 步 → 弹结果。
+     *
+     * @param spec 模板定义（ZIP / 解压目录 / 占位程序名 / 显示名）
+     */
+    public static void runImport(TemplateSpec spec) {
+        final String templateTitle = ImportMessages.get(spec.titleKey);
         // ===== [1] 环境检查 =====
         // ABAP CLI runtime 未安装时先弹询问框：确定→直接下载安装，取消→退出导入
         if (!AbapCliInstallPrompt.ensureInstalledWithPrompt(null)) {
@@ -96,36 +141,40 @@ public final class MultiTabTemplateImportService {
             stageRoot = AbapGitImportSupport.checkEnvironment(
                     AbapGitImportSupport.STANDARD_EXTENSIONS);
         } catch (EnvironmentException ee) {
-            AbapGitImportSupport.showError(ImportMessages.get("multiTab.envFailedTitle"),
+            AbapGitImportSupport.showError(ImportMessages.format("multiTab.envFailedTitle", templateTitle),
                     ee.getMessage());
             return;
         }
 
         // ===== [1.5] SAP 连接预检：连不上 SAP 直接报错退出并打开配置页 =====
-        if (!AbapGitImportSupport.checkSapConnectionBeforeImport(
-                ImportMessages.get("multiTab.dialog.title"))) {
+        if (!AbapGitImportSupport.checkSapConnectionBeforeImport(templateTitle)) {
             return;
         }
 
-        // ===== [2] 输入 PACKAGE / 程序名 =====
+        // ===== [2] 输入 PACKAGE / 程序名（包名默认带入上一次导入使用的值） =====
         String ivPackage = AbapGitImportSupport.promptZy(
-                ImportMessages.get("multiTab.dialog.title"),
+                templateTitle,
                 ImportMessages.get("multiTab.prompt.package"),
-                true);
+                true,
+                AbapGitImportSupport.lastImportPackage());
         if (ivPackage == null) return;
 
         String ivProgName = AbapGitImportSupport.promptZy(
-                ImportMessages.get("multiTab.dialog.title"),
-                ImportMessages.format("multiTab.prompt.program", PLACEHOLDER_UPPER),
+                templateTitle,
+                ImportMessages.format("multiTab.prompt.program", spec.placeholderUpper),
                 false);
         if (ivProgName == null) return;
 
-        // [2.5] 传输请求（可选）。留空 = 自动创建新请求。
+        // [2.5] 传输请求（可选）。留空 = 自动创建新请求；默认带入上一次使用的请求号。
         String ivTransport = AbapGitImportSupport.prompt(
-                ImportMessages.get("multiTab.dialog.title"),
-                ImportMessages.get("multiTab.prompt.transport"));
+                templateTitle,
+                ImportMessages.get("multiTab.prompt.transport"),
+                AbapGitImportSupport.lastImportTransport());
         if (ivTransport == null) return; // 用户取消
         final String transportInputFinal = ivTransport.trim().isEmpty() ? null : ivTransport.trim();
+
+        // 记住本次使用的包与请求号，下次导入时默认填入
+        AbapGitImportSupport.saveLastImport(ivPackage, transportInputFinal);
 
         // ===== 进度对话框跑解压+改名+9 步 abap-cli =====
         final Path stageFinal = stageRoot;
@@ -140,7 +189,8 @@ public final class MultiTabTemplateImportService {
                 @Override
                 public void run(IProgressMonitor monitor) {
                     try {
-                        holder[0] = executeAll(stageFinal, pkgFinal, progFinal, transportInputFinal, monitor);
+                        holder[0] = executeAll(spec, stageFinal, pkgFinal, progFinal,
+                                transportInputFinal, monitor);
                     } catch (Exception e) {
                         errorHolder[0] = e;
                     } finally {
@@ -153,7 +203,7 @@ public final class MultiTabTemplateImportService {
         }
 
         if (errorHolder[0] != null) {
-            AbapGitImportSupport.showError(ImportMessages.get("multiTab.failedTitle"),
+            AbapGitImportSupport.showError(ImportMessages.format("multiTab.failedTitle", templateTitle),
                     ImportMessages.format("importSupport.error.unexpected",
                             AbapGitImportSupport.stackTrace(errorHolder[0])));
             return;
@@ -176,10 +226,11 @@ public final class MultiTabTemplateImportService {
             overallSev = IStatus.INFO;
         }
 
-        Path importLogFile = logImportDetails(r, stageFinal, pkgFinal, progFinal, overallSev);
+        Path importLogFile = logImportDetails(r, stageFinal, pkgFinal, progFinal, templateTitle,
+                overallSev);
 
         StringBuilder sb = new StringBuilder();
-        sb.append(ImportMessages.get("multiTab.result.header"));
+        sb.append(ImportMessages.format("multiTab.result.header", templateTitle));
         sb.append("  ").append(ImportMessages.get("importSupport.result.labelResult"))
                 .append(' ').append(status).append('\n');
         sb.append("  ").append(ImportMessages.get("importSupport.result.labelPackage"))
@@ -236,10 +287,11 @@ public final class MultiTabTemplateImportService {
      * <p>{@code transportInput} 为 null 或空 = 自动创建新传输请求；否则复用该请求号。
      * 解析出的传输号会在各步骤中以 {@code ABAP_TRANSPORT} 环境变量注入。</p>
      */
-    private static ImportResult executeAll(Path stageRoot, String ivPackage, String ivProgName,
+    private static ImportResult executeAll(TemplateSpec spec, Path stageRoot, String ivPackage,
+                                          String ivProgName,
                                           String transportInput, IProgressMonitor monitor) throws Exception {
         monitor.beginTask(ImportMessages.format("multiTab.progress.begin",
-                        ivPackage, ivProgName, stageRoot),
+                        ImportMessages.get(spec.titleKey), ivPackage, ivProgName, stageRoot),
                 IProgressMonitor.UNKNOWN);
 
         // [2.4] 应用 SAP 配置页连接信息（临时改写 ~/.abap-cli/systems.json + keychain）。
@@ -257,9 +309,10 @@ public final class MultiTabTemplateImportService {
         System.out.println("[MultiTab]   → transport=" + transport);
 
         // [3] 解压 ZIP
-        monitor.subTask(ImportMessages.format("multiTab.progress.extracting", REPO_SRC_REL));
-        Path dstDir = stageRoot.resolve(REPO_SRC_REL);
-        byte[] zipBytes = AbapGitImportSupport.readBundleResource(ZIP_RESOURCE_PATH);
+        monitor.subTask(ImportMessages.format("multiTab.progress.extracting",
+                spec.zipResourcePath, spec.repoRel));
+        Path dstDir = stageRoot.resolve(spec.repoRel);
+        byte[] zipBytes = AbapGitImportSupport.readBundleResource(spec.zipResourcePath);
         AbapGitImportSupport.deleteRecursively(dstDir);
         Files.createDirectories(dstDir);
         int extractedCount = AbapGitImportSupport.extractZip(zipBytes, dstDir);
@@ -267,9 +320,9 @@ public final class MultiTabTemplateImportService {
 
         // [4] 改名（文件名 + 文件内容）
         monitor.subTask(ImportMessages.format("multiTab.progress.renaming",
-                PLACEHOLDER_UPPER, ivProgName));
+                spec.placeholderUpper, ivProgName));
         AbapGitImportSupport.RenameStats stats = AbapGitImportSupport.renameInDir(dstDir,
-                PLACEHOLDER_LOWER, PLACEHOLDER_UPPER,
+                spec.placeholderLower, spec.placeholderUpper,
                 ivProgName.toLowerCase(Locale.ROOT), ivProgName.toUpperCase(Locale.ROOT));
         monitor.worked(1);
 
@@ -277,7 +330,7 @@ public final class MultiTabTemplateImportService {
         monitor.subTask(ImportMessages.format("multiTab.progress.writingAbapJson",
                 ivPackage));
         AbapGitImportSupport.writeAbapJson(stageRoot.resolve(".abap.json"), ivPackage,
-                REPO_SRC_REL, AbapGitImportSupport.STANDARD_EXTENSIONS);
+                spec.repoRel, AbapGitImportSupport.STANDARD_EXTENSIONS);
         monitor.worked(1);
 
         // 收集文件
@@ -459,7 +512,7 @@ public final class MultiTabTemplateImportService {
         }
 
         ImportResult r = new ImportResult();
-        r.placeholderUpper = PLACEHOLDER_UPPER;
+        r.placeholderUpper = spec.placeholderUpper;
         r.transportRequest = transport;
         r.renamedFiles = stats.renamedFiles;
         r.renamedContent = stats.renamedContent;
@@ -589,11 +642,11 @@ public final class MultiTabTemplateImportService {
      * @return 本次导入日志文件的路径；无法取得插件 state area 时为 {@code null}
      */
     private static Path logImportDetails(ImportResult r, Path stageFinal, String pkgFinal,
-                                         String progFinal, int overallSev) {
+                                         String progFinal, String templateTitle, int overallSev) {
         List<String> fileLines = new ArrayList<>();
         Path logFile = AbapGitImportSupport.resolveImportLogFile(progFinal);
 
-        AbapGitImportSupport.emit(fileLines, IStatus.INFO, "Simple Query Handler Template → SAP");
+        AbapGitImportSupport.emit(fileLines, IStatus.INFO, templateTitle + " → SAP");
         AbapGitImportSupport.emit(fileLines, IStatus.INFO, "  Plugin log file : "
                 + (logFile != null ? logFile : "(unavailable)"));
         AbapGitImportSupport.emit(fileLines, IStatus.INFO, "  Package : " + pkgFinal);
@@ -698,7 +751,7 @@ public final class MultiTabTemplateImportService {
                 + System.getProperty("user.home") + "\\.abap-cli\\systems.json");
 
         AbapGitImportSupport.writeImportLogFile(logFile, fileLines,
-                "===== Simple Query Handler Template import =====");
+                "===== " + templateTitle + " import =====");
         return logFile;
     }
 }

@@ -129,6 +129,43 @@ function argvValue(argv, flag) {
     return undefined;
 }
 
+/** Returns the request only when SAP says the current user already owns the lock. */
+function sameUserRequestLock(error, currentUser) {
+    const user = String(currentUser ?? '').trim().toUpperCase();
+    if (!user) return null;
+    const text = [error?.message, error?.localizedMessage,
+        error?.parent?.response?.body, error?.response?.body]
+        .filter(v => typeof v === 'string').join(' ');
+    let match = text.match(/\balready locked in (?:the )?request\s+([A-Z0-9]+)\s+of user\s+([A-Z0-9_@.-]+)/i);
+    if (match) return match[2].toUpperCase() === user ? match[1].toUpperCase() : null;
+    match = text.match(/已在用户\s*([^\s，。；]+)\s*的请求\s*([A-Z0-9]+)\s*中锁定/i);
+    return match && match[1].toUpperCase() === user ? match[2].toUpperCase() : null;
+}
+
+/** Reads an existing CTS request lock before a create POST, without stealing foreign locks. */
+async function sameUserCtsLock(client, objectUrl, packageName, currentUser) {
+    const info = await client.transportInfo(objectUrl, packageName, 'I');
+    const header = info?.LOCKS?.HEADER;
+    if (!header?.TRKORR || !header?.AS4USER) return null;
+    return String(header.AS4USER).toUpperCase() === String(currentUser ?? '').toUpperCase()
+        ? String(header.TRKORR).toUpperCase() : null;
+}
+
+/** Retries one SAP write with an existing same-user request lock, at most once. */
+async function withSameUserRequestRetry(operation, transport, currentUser) {
+    try {
+        return { response: await operation(transport), transport, reused: false };
+    } catch (error) {
+        const lockTransport = sameUserRequestLock(error, currentUser);
+        if (!lockTransport || lockTransport === String(transport ?? '').toUpperCase()) throw error;
+        return {
+            response: await operation(lockTransport),
+            transport: lockTransport,
+            reused: true,
+        };
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1.5 Language + XML helpers
 // ---------------------------------------------------------------------------
@@ -272,11 +309,15 @@ async function parseTablXml(file) {
 }
 
 /** Builds the ABAP DDL source for a structure (TABL/DS). */
-function buildStructureDdl(parsed) {
+function buildStructureDdl(parsed, legacy = false) {
     const lines = [
         `@EndUserText.label : '${ddlText(parsed.description)}'`,
-        `@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE`,
-        `define structure ${parsed.objectName.toLowerCase()} {`,
+        legacy
+            ? `@AbapCatalog.enhancementCategory : #NOT_EXTENSIBLE`
+            : `@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE`,
+        legacy
+            ? `define type ${parsed.objectName.toLowerCase()} {`
+            : `define structure ${parsed.objectName.toLowerCase()} {`,
     ];
     for (const f of parsed.fields) {
         lines.push(`  ${f.name.toLowerCase()} : ${f.type.toLowerCase()};`);
@@ -340,18 +381,29 @@ async function createTabl(client, ctx, parsed) {
     log(`ddl:\n${indent(buildTableDdlSafe(parsed))}`);
 
     const alreadyThere = await exists(client, url);
+    let effectiveTransport = ctx.transport;
 
     // 1. Shell
     if (!alreadyThere) {
         try {
-            await client.httpClient.request(`/sap/bc/adt/ddic/${coll}`, {
-                method: 'POST',
-                body: tablShell(parsed.kind, parsed.objectName, parsed.description,
-                    parsed.language, ctx.packageName, ctx.responsible),
-                headers: { 'Content-Type': 'application/*' },
-                qs: ctx.transport ? { corrNr: ctx.transport } : {},
-            });
-            log(`create : POST /sap/bc/adt/ddic/${coll} OK`);
+            const lockTransport = await sameUserCtsLock(client, url, ctx.packageName, ctx.responsible);
+            if (lockTransport && lockTransport !== effectiveTransport) {
+                log(`transp : reusing existing CTS lock request ${lockTransport}`);
+                effectiveTransport = lockTransport;
+            }
+        } catch { /* no existing CTS lock; use the supplied request */ }
+        try {
+            const created = await withSameUserRequestRetry(corrNr =>
+                client.httpClient.request(`/sap/bc/adt/ddic/${coll}`, {
+                    method: 'POST',
+                    body: tablShell(parsed.kind, parsed.objectName, parsed.description,
+                        parsed.language, ctx.packageName, ctx.responsible),
+                    headers: { 'Content-Type': 'application/*' },
+                    qs: corrNr ? { corrNr } : {},
+                }), effectiveTransport, ctx.responsible);
+            effectiveTransport = created.transport;
+            log(`create : POST /sap/bc/adt/ddic/${coll} OK${created.reused
+                ? ` (reused same-user lock request ${created.transport})` : ''}`);
         } catch (e) {
             log(`create : POST FAILED — ${e?.message ?? e}`);
             return { object: parsed.objectName, kind: `TABL/${parsed.kind}`, action: 'failed', stages };
@@ -360,18 +412,38 @@ async function createTabl(client, ctx, parsed) {
         log(`create : shell already exists — refreshing content`);
     }
 
-    // 2. Lock + PUT DDL
-    const ddl = parsed.kind === 'DS' ? buildStructureDdl(parsed) : buildTableDdl(parsed);
+    // 2. Lock + PUT DDL. Older NetWeaver releases spell structure DDL as
+    // DEFINE TYPE and use enhancementCategory; probe first so S4 keeps DEFINE STRUCTURE.
+    let ddl = parsed.kind === 'DS' ? buildStructureDdl(parsed) : buildTableDdl(parsed);
+    if (parsed.kind === 'DS') {
+        try {
+            const messages = await client.syntaxCheck(`${url}/source/main`, url, ddl);
+            const needsLegacy = messages.some(m =>
+                /Unexpected token.*structure.*Expected.*TYPE/i.test(m?.text ?? '')
+                || (/enhancement\.category/i.test(m?.text ?? '') && /not a valid annotation/i.test(m?.text ?? '')));
+            if (needsLegacy) {
+                ddl = buildStructureDdl(parsed, true);
+                log('source : using legacy DEFINE TYPE / enhancementCategory syntax');
+            }
+        } catch { /* syntax probe unavailable: keep the standard S4 form */ }
+    }
     let lockHandle;
     try {
-        lockHandle = (await client.lock(url)).LOCK_HANDLE;
-        log(`lock   : OK handle=${String(lockHandle).slice(0, 16)}…`);
+        const lock = await client.lock(url);
+        lockHandle = lock.LOCK_HANDLE;
+        const lockTransport = String(lock.CORRNR ?? '').trim();
+        log(`lock   : OK handle=${String(lockHandle).slice(0, 16)}…`
+            + (lockTransport ? ` corrNr=${lockTransport}` : ''));
+        if (lockTransport && lockTransport !== effectiveTransport) {
+            log(`transp : reusing object lock request ${lockTransport}`);
+            effectiveTransport = lockTransport;
+        }
     } catch (e) {
         log(`lock   : FAILED — ${e?.message ?? e}`);
         return { object: parsed.objectName, kind: `TABL/${parsed.kind}`, action: 'failed', stages };
     }
     try {
-        await client.httpClient.request(sourceUrl(url, lockHandle, ctx.transport), {
+        await client.httpClient.request(sourceUrl(url, lockHandle, effectiveTransport), {
             method: 'PUT',
             body: ddl,
             headers: { 'Content-Type': 'text/plain; charset=UTF-8', Accept: 'text/plain' },
@@ -460,17 +532,28 @@ async function createTtyp(client, ctx, parsed) {
     log(`parsed: NAME=${parsed.objectName} ROWTYPE=${parsed.rowType} lang=${parsed.language}`);
 
     const alreadyThere = await exists(client, url);
+    let effectiveTransport = ctx.transport;
 
     if (!alreadyThere) {
         try {
-            await client.httpClient.request('/sap/bc/adt/ddic/tabletypes', {
-                method: 'POST',
-                body: ttypShell(parsed.objectName, parsed.description, parsed.language,
-                    ctx.packageName, ctx.responsible),
-                headers: { 'Content-Type': 'application/*' },
-                qs: ctx.transport ? { corrNr: ctx.transport } : {},
-            });
-            log(`create : POST /sap/bc/adt/ddic/tabletypes OK`);
+            const lockTransport = await sameUserCtsLock(client, url, ctx.packageName, ctx.responsible);
+            if (lockTransport && lockTransport !== effectiveTransport) {
+                log(`transp : reusing existing CTS lock request ${lockTransport}`);
+                effectiveTransport = lockTransport;
+            }
+        } catch { /* no existing CTS lock; use the supplied request */ }
+        try {
+            const created = await withSameUserRequestRetry(corrNr =>
+                client.httpClient.request('/sap/bc/adt/ddic/tabletypes', {
+                    method: 'POST',
+                    body: ttypShell(parsed.objectName, parsed.description, parsed.language,
+                        ctx.packageName, ctx.responsible),
+                    headers: { 'Content-Type': 'application/*' },
+                    qs: corrNr ? { corrNr } : {},
+                }), effectiveTransport, ctx.responsible);
+            effectiveTransport = created.transport;
+            log(`create : POST /sap/bc/adt/ddic/tabletypes OK${created.reused
+                ? ` (reused same-user lock request ${created.transport})` : ''}`);
         } catch (e) {
             log(`create : POST FAILED — ${e?.message ?? e}`);
             return { object: parsed.objectName, kind: 'TTYP/DA', action: 'failed', stages };
@@ -481,8 +564,15 @@ async function createTtyp(client, ctx, parsed) {
 
     let lockHandle;
     try {
-        lockHandle = (await client.lock(url)).LOCK_HANDLE;
-        log(`lock   : OK handle=${String(lockHandle).slice(0, 16)}…`);
+        const lock = await client.lock(url);
+        lockHandle = lock.LOCK_HANDLE;
+        const lockTransport = String(lock.CORRNR ?? '').trim();
+        log(`lock   : OK handle=${String(lockHandle).slice(0, 16)}…`
+            + (lockTransport ? ` corrNr=${lockTransport}` : ''));
+        if (lockTransport && lockTransport !== effectiveTransport) {
+            log(`transp : reusing object lock request ${lockTransport}`);
+            effectiveTransport = lockTransport;
+        }
     } catch (e) {
         log(`lock   : FAILED — ${e?.message ?? e}`);
         return { object: parsed.objectName, kind: 'TTYP/DA', action: 'failed', stages };
@@ -511,7 +601,7 @@ async function createTtyp(client, ctx, parsed) {
             log(`rowType: already dictionaryType/${parsed.rowType} — no change`);
         } else {
             canon = canon.replace(TTYP_ROW_RE, ttypRowType(parsed.rowType));
-            await client.httpClient.request(url + lockQuery(lockHandle, ctx.transport), {
+            await client.httpClient.request(url + lockQuery(lockHandle, effectiveTransport), {
                 method: 'PUT',
                 body: canon,
                 headers: { 'Content-Type': 'application/*', Accept: 'application/*' },
@@ -645,6 +735,7 @@ async function runAction(ctx, opts, args) {
         }
     }
 
+    try { await client.dropSession(); } catch { /* best effort */ }
     try { await client.logout(); } catch { /* best effort */ }
 
     if (prettyJson) {

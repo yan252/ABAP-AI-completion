@@ -26,6 +26,7 @@ import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "事务码收藏" 本地存储：按项目名分组，持久化到工作区 .metadata 下。
@@ -48,7 +49,7 @@ public final class TcodeFavoriteStore {
             "SE09", "SE38", "SE24", "SE37", "SE93", "SE54", "SE55"
     };
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static volatile TcodeFavoriteStore INSTANCE;
 

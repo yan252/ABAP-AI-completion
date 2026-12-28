@@ -25,6 +25,7 @@ import org.eclipse.swt.widgets.Widget;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * SAP 项目登录对话框中的用户名、Client、语言默认为只读（通常只能输入密码），本钩子
@@ -460,7 +461,7 @@ public final class AdtLogonUserHook {
             if (activator == null || activator.getBundle() == null) {
                 return;
             }
-            Platform.getLog(activator.getBundle())
+            PluginLog.getLog()
                     .log(new Status(IStatus.INFO, Activator.PLUGIN_ID, "[logon] " + message));
         } catch (Throwable ignored) {
             // 日志失败不影响登录流程
@@ -473,7 +474,7 @@ public final class AdtLogonUserHook {
             if (activator == null || activator.getBundle() == null) {
                 return;
             }
-            Platform.getLog(activator.getBundle()).log(new Status(IStatus.WARNING,
+            PluginLog.getLog().log(new Status(IStatus.WARNING,
                     Activator.PLUGIN_ID, "[logon] " + where + " failed: " + t, t));
         } catch (Throwable ignored) {
             // 同上

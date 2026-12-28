@@ -29,6 +29,7 @@ import org.eclipse.ui.texteditor.ITextEditor;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.recent.AdtObjectResolver;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Opens the editor of a searched program/include, applies the gray highlight
@@ -54,7 +55,7 @@ public final class AbapEditorNavigator {
      */
     static final String ANNOTATION_TYPE = "org.eclipse.search.results";
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
     private static final String BUNDLE_ADT_CORE_UI = "com.sap.adt.tools.core.ui";
     private static final String CLS_NAVIGATION_FACTORY =
             "com.sap.adt.tools.core.ui.navigation.AdtNavigationServiceFactory";

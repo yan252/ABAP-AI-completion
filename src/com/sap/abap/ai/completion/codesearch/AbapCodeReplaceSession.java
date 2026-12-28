@@ -21,6 +21,7 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.texteditor.ITextEditor;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Interactive, match-by-match replace flow used by both search entry points
@@ -41,7 +42,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 final class AbapCodeReplaceSession {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private final List<Step> steps = new ArrayList<>();
     private final String pattern;

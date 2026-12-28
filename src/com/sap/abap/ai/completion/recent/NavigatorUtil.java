@@ -14,6 +14,7 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.IViewReference;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 刷新/定位 Project Explorer 的工具方法。
@@ -24,7 +25,7 @@ public final class NavigatorUtil {
     public static final String RECENTLY_MODIFIED_EXTENSION_ID =
             "com.sap.abap.ai.completion.recentlyModifiedContent";
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private NavigatorUtil() {
     }

@@ -493,6 +493,7 @@ async function runAction(ctx, opts, args) {
         }
     }
 
+    try { await client.dropSession(); } catch { /* best effort */ }
     try { await client.logout(); } catch { /* best effort */ }
 
     if (prettyJson) {

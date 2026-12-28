@@ -11,6 +11,7 @@ import org.eclipse.core.runtime.Status;
 import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 在嵌入式 SAP GUI 编辑器中直接执行事务码。
@@ -27,7 +28,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 public final class TcodeExecutor {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_SAPGUI_UI = "com.sap.adt.sapgui.ui";
     private static final String CLS_PLUGIN = "com.sap.adt.sapgui.ui.SapGuiPlugin";

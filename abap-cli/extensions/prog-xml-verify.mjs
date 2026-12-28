@@ -214,7 +214,7 @@ function fxpParse(xml) {
 
 const AB = s => `'${String(s).replace(/'/g, "''")}'`;
 
-function classShell(className, sections, mainBody) {
+function classShell(className, sections, mainBody, outType = 'if_oo_adt_classrun_out') {
     const cls = className.toLowerCase();
     const L = [];
     L.push(`CLASS ${cls} DEFINITION`);
@@ -226,7 +226,7 @@ function classShell(className, sections, mainBody) {
     L.push(`    INTERFACES if_oo_adt_classrun.`);
     L.push(``);
     L.push(`  PRIVATE SECTION.`);
-    for (const s of sections) L.push(`    METHODS ${s.name} IMPORTING out TYPE REF TO if_oo_adt_classrun_out.`);
+    for (const s of sections) L.push(`    METHODS ${s.name} IMPORTING out TYPE REF TO ${outType}.`);
     L.push(`ENDCLASS.`);
     L.push(``);
     L.push(`CLASS ${cls} IMPLEMENTATION.`);
@@ -251,7 +251,7 @@ function classShell(className, sections, mainBody) {
  * this release (`TADIR`, `D020S`, `D021T`, `RSMPTEXTS`), so this class is the
  * one that must keep compiling.
  */
-function generateSafeSource({ program, screens, sprsl }) {
+function generateSafeSource({ program, screens, sprsl, outType }) {
     const P = '    ';
     const body = [];
     body.push(`${P}DATA lv_cnt TYPE i.`);
@@ -299,7 +299,7 @@ function generateSafeSource({ program, screens, sprsl }) {
 
     const sections = [{ name: 'do_checks', body: body.map(l => `  ${l}`) }];
     const main = ['do_checks( out = out ).'];
-    return classShell(SAFE_CLASS, sections, main);
+    return classShell(SAFE_CLASS, sections, main, outType);
 }
 
 /**
@@ -307,7 +307,7 @@ function generateSafeSource({ program, screens, sprsl }) {
  * `RPY_DYNPRO_INSERT` used on push, and is the only way to see a screen's
  * processing logic again (`<DYNPROS><item><FLOW_LOGIC>`).
  */
-function generateFlowSource({ program, screens }) {
+function generateFlowSource({ program, screens, outType }) {
     const P = '    ';
     const body = [];
     for (const screen of screens) {
@@ -351,12 +351,51 @@ function generateFlowSource({ program, screens }) {
     }
     const sections = [{ name: 'do_flow', body: body.map(l => `  ${l}`) }];
     const main = ['do_flow( out = out ).'];
-    return classShell(FLOW_CLASS, sections, main);
+    return classShell(FLOW_CLASS, sections, main, outType);
 }
 
 // ---------------------------------------------------------------------------
 // 4. Helper-class lifecycle (create -> PUT source -> activate -> run -> delete)
 // ---------------------------------------------------------------------------
+
+/**
+ * Resolves the type of `IF_OO_ADT_CLASSRUN~MAIN`'s `out` parameter on this
+ * system: S/4HANA declares `if_oo_adt_classrun_out`, NetWeaver / ECC (7.50)
+ * still declares `if_oo_adt_intrnl_classrun`. Both offer `write( data = … )`.
+ */
+async function resolveClassrunOutType(client) {
+    try {
+        const res = await client.httpClient.request(
+            '/sap/bc/adt/oo/interfaces/if_oo_adt_classrun/source/main',
+            { method: 'GET', headers: { Accept: 'text/plain' } },
+        );
+        const m = String(res.body ?? '').match(/out\s+TYPE\s+REF\s+TO\s+([A-Za-z0-9_/]+)/i);
+        if (m) return m[1].toLowerCase();
+    } catch { /* fall back to the S/4HANA type below */ }
+    return 'if_oo_adt_classrun_out';
+}
+
+/**
+ * Runs an `IF_OO_ADT_CLASSRUN` class and returns its console output.
+ * S/4HANA: `POST …/oo/classrun/<CLASS>`; NetWeaver / ECC (7.50) rejects POST
+ * and runs the class on `GET` of the same URL instead.
+ */
+async function runClassCompat(client, className) {
+    const url = `/sap/bc/adt/oo/classrun/${String(className).toUpperCase()}`;
+    try {
+        const res = await client.httpClient.request(url, {
+            method: 'POST', headers: { Accept: 'text/plain' },
+        });
+        return String(res.body ?? '');
+    } catch (err) {
+        const status = err?.err ?? err?.status ?? err?.statusCode;
+        if (status !== 405 && status !== 404) throw err;
+        const res = await client.httpClient.request(url, {
+            method: 'GET', headers: { Accept: 'text/plain' },
+        });
+        return String(res.body ?? '');
+    }
+}
 
 const classUrl = name => `/sap/bc/adt/oo/classes/${name.toLowerCase()}`;
 
@@ -424,7 +463,7 @@ async function runHelperClass(ctx, className, source, { packageName, transport }
         // A warm session cannot run the class it just created ("Class does not
         // implement if_oo_adt_classrun~main method!") — re-login first.
         await ctx.client.login();
-        out.output = String(await ctx.client.runClass(className));
+        out.output = String(await runClassCompat(ctx.client, className));
         out.checks = parseVerifyOutput(out.output);
         out.ok = out.checks.length > 0;
         if (!out.ok) out.error = 'helper class produced no VERIFY:: lines';
@@ -499,14 +538,14 @@ async function verifyOne(ctx, file) {
     }
 
     const safe = await runHelperClass(ctx, SAFE_CLASS,
-        generateSafeSource({ program, screens, sprsl }),
+        generateSafeSource({ program, screens, sprsl, outType: ctx.outType }),
         { packageName: ctx.packageName, transport: ctx.transport });
     result.checks.push(...safe.checks);
     if (safe.error) result.errors.push(`table checks: ${safe.error}`);
 
     if (ctx.flow && screens.length > 0) {
         const flow = await runHelperClass(ctx, FLOW_CLASS,
-            generateFlowSource({ program, screens }),
+            generateFlowSource({ program, screens, outType: ctx.outType }),
             { packageName: ctx.packageName, transport: ctx.transport });
         result.checks.push(...flow.checks);
         if (flow.error) result.errors.push(`flow-logic check: ${flow.error}`);
@@ -574,6 +613,8 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
             helperPackage: process.env.ABAP_HELPER_PACKAGE || '$TMP',
             classrun: process.env.ABAP_PROG_XML_CLASSRUN !== '0',
             flow: !argv.includes('--no-flow'),
+            // S/4HANA: if_oo_adt_classrun_out — ECC/NetWeaver: if_oo_adt_intrnl_classrun
+            outType: await resolveClassrunOutType(client),
         };
 
         const results = [];
@@ -586,6 +627,7 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                 }
             }
         } finally {
+            try { await client.dropSession(); } catch { /* ignore */ }
             try { await client.logout(); } catch { /* ignore */ }
         }
 

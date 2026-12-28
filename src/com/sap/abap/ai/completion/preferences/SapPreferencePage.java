@@ -22,6 +22,7 @@ import com.sap.abap.ai.completion.sap.AbapCliConnectionTester;
 import com.sap.abap.ai.completion.sap.SapConnectionManager;
 import com.sap.abap.ai.completion.ui.AbapCliInstallPrompt;
 import com.sap.abap.ai.completion.ui.AbapCliRuntime;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * “SAP 配置”偏好页：配置 abapGit（abap-cli）连接 —— 供 “Test Connection”
@@ -241,7 +242,7 @@ public class SapPreferencePage extends PreferencePage implements IWorkbenchPrefe
                                     url, r.layersSummary, r.detail));
                 } else {
                     setTestResult(Messages.get("sapPage.test.failed"), SWT.COLOR_RED);
-                    Activator.getDefault().getLog().log(new org.eclipse.core.runtime.Status(
+                    PluginLog.getLog().log(new org.eclipse.core.runtime.Status(
                             org.eclipse.core.runtime.IStatus.ERROR, Activator.PLUGIN_ID,
                             "abapGit (abap-cli) connection test failed: " + r.detail, null));
                     MessageDialog.openError(getShell(),

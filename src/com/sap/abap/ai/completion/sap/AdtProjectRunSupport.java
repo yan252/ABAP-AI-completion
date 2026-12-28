@@ -18,6 +18,7 @@ import org.eclipse.debug.core.ILaunchManager;
 import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 用"另一个已有 SAP ADT 项目"的连接运行 ABAP 程序。
@@ -250,7 +251,7 @@ public final class AdtProjectRunSupport {
 
     private static void log(String message) {
         try {
-            Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID))
+            PluginLog.getLog()
                     .log(new Status(IStatus.INFO, Activator.PLUGIN_ID,
                             "[RunOnClient] " + message));
         } catch (Throwable ignored) {

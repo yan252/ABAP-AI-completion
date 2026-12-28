@@ -17,6 +17,7 @@ import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 从 ADT 编辑器解析 ABAP 对象标识（名称 / 类型 / 所属项目 / 对象文件）。
@@ -27,7 +28,7 @@ import com.sap.abap.ai.completion.preferences.AIConfiguration;
  */
 public final class AdtObjectResolver {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_TOOLS_CORE = "com.sap.adt.tools.core";
     private static final String BUNDLE_TOOLS_CORE_UI = "com.sap.adt.tools.core.ui";

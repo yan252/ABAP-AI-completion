@@ -51,6 +51,8 @@ import org.eclipse.ui.PlatformUI;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * abapGit（abap-cli）导入的<b>公共支撑</b>：供各"模板导入"服务复用的静态工具集。
@@ -376,7 +378,7 @@ public final class AbapGitImportSupport {
         if (probeError[0] != null || r == null || !r.success) {
             showErrorBlocking(title + ImportMessages.get("importSupport.sap.titleSuffix"),
                     ImportMessages.format("importSupport.sap.cannotConnect", url, detail));
-            Activator.getDefault().getLog().log(new Status(IStatus.ERROR, Activator.PLUGIN_ID,
+            PluginLog.getLog().log(new Status(IStatus.ERROR, Activator.PLUGIN_ID,
                     "Import aborted: SAP connection pre-check failed for '" + url
                             + "': " + detail, null));
             // 用户已确认错误框，再打开 SAP 配置页
@@ -1154,12 +1156,22 @@ public final class AbapGitImportSupport {
      * @return 规范化后的输入；用户取消返回 null
      */
     static String promptZy(String title, String message, boolean allowSlashAndDollar) {
+        return promptZy(title, message, allowSlashAndDollar, "");
+    }
+
+    /**
+     * 同 {@link #promptZy(String, String, boolean)}，但把 {@code initialValue} 预填到输入框
+     * （用于带入上一次导入使用的包名）。
+     */
+    static String promptZy(String title, String message, boolean allowSlashAndDollar,
+                           String initialValue) {
         final String[] holder = { null };
         try {
             Display.getDefault().syncExec(() -> {
                 Shell shell = getShell();
                 while (true) {
-                    InputDialog dlg = new InputDialog(shell, title, message, "", null) {
+                    InputDialog dlg = new InputDialog(shell, title, message,
+                            initialValue == null ? "" : initialValue, null) {
                         @Override
                         protected Control createDialogArea(Composite parent) {
                             Control area = super.createDialogArea(parent);
@@ -1227,11 +1239,20 @@ public final class AbapGitImportSupport {
      * 与 {@link #promptZy} 不同：不以 Z/Y 开头（如 S4DK910369），也不强制大写。
      */
     static String prompt(String title, String message) {
+        return prompt(title, message, "");
+    }
+
+    /**
+     * 同 {@link #prompt(String, String)}，但把 {@code initialValue} 预填到输入框
+     * （用于带入上一次导入使用的传输请求号）。
+     */
+    static String prompt(String title, String message, String initialValue) {
         final String[] holder = { null };
         try {
             Display.getDefault().syncExec(() -> {
                 Shell shell = getShell();
-                InputDialog dlg = new InputDialog(shell, title, message, "", null);
+                InputDialog dlg = new InputDialog(shell, title, message,
+                        initialValue == null ? "" : initialValue, null);
                 if (dlg.open() != Window.OK) {
                     holder[0] = null;
                     return;
@@ -1245,8 +1266,49 @@ public final class AbapGitImportSupport {
         return holder[0];
     }
 
-    static Shell getShell() {
+    // ====================================================================
+    // 模板导入：上一次使用的包 / 传输请求
+    // ====================================================================
+
+    /** 上一次模板导入使用的 SAP 包；无记录时返回空串。 */
+    static String lastImportPackage() {
+        return lastImportValue(PreferenceConstants.IMPORT_LAST_PACKAGE);
+    }
+
+    /** 上一次模板导入使用的传输请求号；无记录时返回空串。 */
+    static String lastImportTransport() {
+        return lastImportValue(PreferenceConstants.IMPORT_LAST_TRANSPORT);
+    }
+
+    /** 记录本次模板导入使用的包与传输请求号，供下次导入默认填入。 */
+    static void saveLastImport(String packageName, String transport) {
         try {
+            org.eclipse.jface.preference.IPreferenceStore store =
+                    Activator.getDefault().getPreferenceStore();
+            store.setValue(PreferenceConstants.IMPORT_LAST_PACKAGE,
+                    packageName == null ? "" : packageName.trim());
+            store.setValue(PreferenceConstants.IMPORT_LAST_TRANSPORT,
+                    transport == null ? "" : transport.trim());
+        } catch (Throwable t) {
+            try {
+                PluginLog.getLog().log(new Status(IStatus.WARNING, Activator.PLUGIN_ID,
+                        "[Import] save last package/transport failed: " + t));
+            } catch (Throwable ignored) {
+                // 日志失败不影响导入
+            }
+        }
+    }
+
+    private static String lastImportValue(String key) {
+        try {
+            String v = Activator.getDefault().getPreferenceStore().getString(key);
+            return v == null ? "" : v.trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    static Shell getShell() {        try {
             if (PlatformUI.getWorkbench() == null) return null;
             Shell shell = PlatformUI.getWorkbench().getDisplay().getActiveShell();
             if (shell == null || shell.isDisposed()) {
@@ -1348,8 +1410,8 @@ public final class AbapGitImportSupport {
     static void logLine(int severity, String text) {
         try {
             Activator activator = Activator.getDefault();
-            if (activator == null || activator.getLog() == null) return;
-            activator.getLog().log(new Status(severity, Activator.PLUGIN_ID,
+            if (activator == null) return;
+            PluginLog.getLog().log(new Status(severity, Activator.PLUGIN_ID,
                     text == null ? "" : text));
         } catch (Exception ignored) {
             // 日志失败不影响主流程

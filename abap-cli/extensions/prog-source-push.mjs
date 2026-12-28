@@ -168,12 +168,20 @@ async function pushOne(client, transport, file) {
     // Strip BOM if present (most abapGit exports are UTF-8 with BOM).
     const sourceBody = source.charCodeAt(0) === 0xFEFF ? source.slice(1) : source;
 
-    // 3. Lock
+    // 3. Lock. CORRNR is the request the object is actually recorded in; it
+    // can be an older request owned by this user instead of the new import one.
     let lockHandle;
+    let effectiveTransport = transport;
     try {
         const lock = await client.lock(objectUrl);
         lockHandle = lock.LOCK_HANDLE;
-        log(`lock   : OK handle=${lockHandle.slice(0, 16)}…`);
+        const lockTransport = String(lock.CORRNR ?? '').trim();
+        log(`lock   : OK handle=${lockHandle.slice(0, 16)}…`
+            + (lockTransport ? ` corrNr=${lockTransport}` : ''));
+        if (lockTransport && lockTransport !== effectiveTransport) {
+            log(`transp : reusing object lock request ${lockTransport}`);
+            effectiveTransport = lockTransport;
+        }
     } catch (e) {
         log(`lock   : FAILED — ${e?.message ?? e}`);
         return result;
@@ -181,7 +189,7 @@ async function pushOne(client, transport, file) {
 
     // 4. PUT source. SAP exposes source via /source/main (not /source) on
     // both PROG/P and PROG/I — the /source URL returns 404.
-    const qs = transport ? { corrNr: transport } : {};
+    const qs = effectiveTransport ? { corrNr: effectiveTransport } : {};
     try {
         await client.httpClient.request(objectUrl + '/source/main?lockHandle=' + encodeURIComponent(lockHandle), {
             method: 'PUT',
@@ -261,6 +269,9 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
                 r.error = 'source was not pushed (see stages)';
             }
         }
+
+        try { await client.dropSession(); } catch { /* best effort */ }
+        try { await client.logout(); } catch { /* best effort */ }
 
         if (prettyJson) {
             process.stdout.write(JSON.stringify(results, null, 2) + '\n');

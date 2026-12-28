@@ -13,6 +13,7 @@ import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * One-click installer dialog for the abap-cli runtime.
@@ -124,7 +125,7 @@ public final class AbapCliInstallPrompt {
 
     private static void logError(String message, Throwable t) {
         if (Activator.getDefault() != null) {
-            Activator.getDefault().getLog().log(new Status(IStatus.ERROR, Activator.PLUGIN_ID,
+            PluginLog.getLog().log(new Status(IStatus.ERROR, Activator.PLUGIN_ID,
                     message, t));
         }
     }

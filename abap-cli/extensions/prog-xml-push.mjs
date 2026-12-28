@@ -604,9 +604,32 @@ function groupTextpool(i18nBlock) {
         symbols: /** @type {TextElementPayload[]} */ ([]),
         selections: /** @type {TextElementPayload[]} */ ([]),
         headings: /** @type {TextElementPayload[]} */ ([]),
+        /** Raw `<item>` rows, verbatim in the shape the ABAP-side fallback
+         *  (`INSERT TEXTPOOL`) needs: ID / KEY / ENTRY / LENGTH. */
+        rows: /** @type {{ID: string, KEY: string, ENTRY: string, LENGTH: number}[]} */ ([]),
         warnings: /** @type {string[]} */ ([]),
     };
     for (const item of allItems) {
+        const rawId = (innerText(item, 'ID') || '').trim().toUpperCase();
+        if (rawId) {
+            const entry = innerText(item, 'ENTRY');
+            // SAP stores a selection text's ENTRY as an 8-character split area
+            // followed by the text itself — abapGit's `add_tpool` reads it back
+            // as `split = entry(8)` + `entry = entry+8`. Writing the bare text
+            // therefore lands entirely in the split area: the selection text
+            // shows up empty and the "数据字典参考" flag (split 'D') is lost.
+            let sapEntry = entry;
+            if (rawId === 'S') {
+                const split = (innerText(item, 'SPLIT') || '').trim().toUpperCase();
+                sapEntry = split.padEnd(8).slice(0, 8) + entry;
+            }
+            buckets.rows.push({
+                ID: rawId,
+                KEY: innerText(item, 'KEY'),
+                ENTRY: sapEntry,
+                LENGTH: parseInt(innerText(item, 'LENGTH'), 10) || entry.length,
+            });
+        }
         const te = parseTextpoolItem(item);
         if (!te) continue;
         if (te.__invalid) {
@@ -775,13 +798,36 @@ async function putXml(client, objectUrl, suffix, body, lockHandle, transport, ex
 
 /** True when an abap-adt-api error carries HTTP 404. */
 function isNotFound(err) {
-    const status = err?.response?.status ?? err?.status ?? err?.statusCode;
+    // abap-adt-api raises `AdtErrorException` with the HTTP status on `err`
+    // (a plain number). Older wrappers put it on `status` / `statusCode` or
+    // inside `response.status` — accept all shapes.
+    const status = err?.err ?? err?.response?.status ?? err?.status ?? err?.statusCode;
     if (status === 404) return true;
     return /status code 404/i.test(err?.message ?? '');
 }
 
 /** Thrown when a required ADT endpoint simply does not exist on this system. */
 class EndpointUnsupportedError extends Error {}
+
+/**
+ * True when the error means "this ADT service is not available on this SAP
+ * release" (ECC / older NetWeaver releases do not expose every S/4HANA
+ * service). Such a failure must trigger the ABAP-side fallback instead of
+ * aborting the whole file.
+ *
+ * Deliberately conservative: a bare "not found" is not enough — the message
+ * has to talk about the *resource/service* itself, otherwise a legitimately
+ * missing object would be misread as a missing endpoint.
+ */
+function isEndpointMissing(err) {
+    if (isNotFound(err)) return true;
+    const status = err?.err ?? err?.response?.status ?? err?.status ?? err?.statusCode;
+    if (status === 405 || status === 501) return true;
+    const msg = String(err?.message ?? '');
+    return /(resource|service|endpoint).{0,40}(does not exist|not found|not available|not supported)/i
+        .test(msg)
+        || /no suitable resource found/i.test(msg);
+}
 
 /**
  * Serialises the `selections` category.
@@ -873,6 +919,14 @@ async function pushDynpros(client, objectUrl, dynproXmlArray, lockHandle, transp
 
 /** Fixed helper-class name — created in the helper package, deleted afterwards. */
 const HELPER_CLASS = 'ZCL_ADT_CUA_IMP';
+
+/**
+ * Second helper class, used only for the text-element fallback
+ * (`INSERT TEXTPOOL`). Kept separate from {@link HELPER_CLASS} so a compile
+ * error in the textpool section can never take the dynpro / GUI-status
+ * import down with it.
+ */
+const TEXTPOOL_HELPER_CLASS = 'ZCL_ADT_TPOOL_IMP';
 
 const HELPER_START = '<<<ABAPGIT_PROGXMLPUSH>>>';
 const HELPER_END = '<<<ABAPGIT_PROGXMLEND>>>';
@@ -1077,13 +1131,54 @@ function generateCuaBody(cua, program, packageName, sapLanguage) {
 }
 
 /**
+ * Generates the body of the `do_textpool` method: one `INSERT TEXTPOOL`.
+ *
+ * Used when the target release has no `/sap/bc/adt/textelements` service
+ * (ECC / NetWeaver releases without the S/4HANA text-element endpoint). The
+ * rows travel verbatim as serialised by abapGit, i.e. exactly the
+ * `TEXTPOOL` structure (ID / KEY / ENTRY / LENGTH), which is what abapGit's
+ * own `deserialize_textpool` feeds to `INSERT TEXTPOOL`. `STATE 'A'` writes
+ * the active version, so no separate activation is needed afterwards.
+ */
+function generateTextpoolBody(rows, program, sapLanguage) {
+    const P = '      ';
+    const L = [];
+    L.push(`${P}DATA: lt_tpool TYPE STANDARD TABLE OF textpool,`);
+    L.push(`${P}      ls_tpool TYPE textpool.`);
+    L.push('');
+    for (const r of rows) {
+        L.push(`${P}CLEAR ls_tpool.`);
+        L.push(abapAssign('ls_tpool', 'ID', r.ID, P));
+        L.push(abapAssign('ls_tpool', 'KEY', r.KEY, P));
+        L.push(abapAssign('ls_tpool', 'ENTRY', r.ENTRY, P));
+        L.push(`${P}ls_tpool-length = ${Number.isFinite(Number(r.LENGTH)) ? Number(r.LENGTH) : 0}.`);
+        L.push(`${P}APPEND ls_tpool TO lt_tpool.`);
+    }
+    L.push('');
+    L.push(`${P}IF lt_tpool IS INITIAL.`);
+    L.push(`${P}  out->write( 'TEXTPOOL${FIELD_SEP}none${FIELD_SEP}OK${FIELD_SEP}' ).`);
+    L.push(`${P}  RETURN.`);
+    L.push(`${P}ENDIF.`);
+    L.push(`${P}INSERT TEXTPOOL ${abapStr(program)} FROM lt_tpool LANGUAGE ${abapStr(sapLanguage)} STATE 'A'.`);
+    L.push(`${P}IF sy-subrc = 0.`);
+    L.push(`${P}  out->write( 'TEXTPOOL${FIELD_SEP}${rows.length} element(s)${FIELD_SEP}OK${FIELD_SEP}' ).`);
+    L.push(`${P}ELSE.`);
+    L.push(`${P}  out->write( |TEXTPOOL${FIELD_SEP}all${FIELD_SEP}ERR${FIELD_SEP}{ sy-subrc }${FIELD_SEP}{ sy-msgid }{ sy-msgno } { sy-msgv1 } { sy-msgv2 } { sy-msgv3 } { sy-msgv4 }| ).`);
+    L.push(`${P}ENDIF.`);
+    return L;
+}
+
+/**
  * Assembles the complete ABAP class source.
  *
  * @param {{ program: string, packageName: string, sapLanguage: string,
- *           dynpros: any[], cua: any|null, transport?: string }} opts
+ *           dynpros?: any[], cua?: any|null, textpool?: any[],
+ *           transport?: string, className?: string }} opts
  * @returns {string}
  */
-function generateClassrunSource({ program, packageName, sapLanguage, dynpros, cua, transport }) {
+function generateClassrunSource({ program, packageName, sapLanguage, dynpros = [], cua = null,
+                                   textpool = [], transport, className = HELPER_CLASS,
+                                   outType = 'if_oo_adt_classrun_out' }) {
     /** @type {{name:string, body:string[]}[]} */
     const sections = [];
     if (dynpros.length > 0) {
@@ -1092,8 +1187,11 @@ function generateClassrunSource({ program, packageName, sapLanguage, dynpros, cu
     if (cua) {
         sections.push({ name: 'do_cua', body: generateCuaBody(cua, program, packageName, sapLanguage) });
     }
+    if (textpool.length > 0) {
+        sections.push({ name: 'do_textpool', body: generateTextpoolBody(textpool, program, sapLanguage) });
+    }
 
-    const cls = HELPER_CLASS.toLowerCase();
+    const cls = className.toLowerCase();
     const L = [];
     L.push(`CLASS ${cls} DEFINITION`);
     L.push(`  PUBLIC`);
@@ -1105,7 +1203,7 @@ function generateClassrunSource({ program, packageName, sapLanguage, dynpros, cu
     L.push(``);
     L.push(`  PRIVATE SECTION.`);
     for (const s of sections) {
-        L.push(`    METHODS ${s.name} IMPORTING out TYPE REF TO if_oo_adt_classrun_out.`);
+        L.push(`    METHODS ${s.name} IMPORTING out TYPE REF TO ${outType}.`);
     }
     L.push(`ENDCLASS.`);
     L.push(``);
@@ -1133,6 +1231,28 @@ function classObjectUrl(name) {
 }
 
 /**
+ * Resolves the type of the `out` parameter of `IF_OO_ADT_CLASSRUN~MAIN` on
+ * this system.
+ *
+ * S/4HANA declares `if_oo_adt_classrun_out`, while NetWeaver / ECC (7.50)
+ * still ships the older `if_oo_adt_intrnl_classrun`. Both expose
+ * `write( data = … )`, so the generated helper class only has to use the
+ * right TYPE name — hard-coding the S/4HANA one makes the helper class fail
+ * to activate on ECC with `Type "IF_OO_ADT_CLASSRUN_OUT" is unknown`.
+ */
+async function resolveClassrunOutType(client) {
+    try {
+        const res = await client.httpClient.request(
+            '/sap/bc/adt/oo/interfaces/if_oo_adt_classrun/source/main',
+            { method: 'GET', headers: { Accept: 'text/plain' } },
+        );
+        const m = String(res.body ?? '').match(/out\s+TYPE\s+REF\s+TO\s+([A-Za-z0-9_/]+)/i);
+        if (m) return m[1].toLowerCase();
+    } catch { /* fall back to the S/4HANA type below */ }
+    return 'if_oo_adt_classrun_out';
+}
+
+/**
  * Best-effort removal of a helper class left over by an earlier run.
  * A missing object is not an error.
  */
@@ -1154,28 +1274,53 @@ async function deleteHelperClass(ctx, name, transport) {
 }
 
 /**
+ * Runs an `IF_OO_ADT_CLASSRUN` class and returns its console output.
+ *
+ * S/4HANA exposes the service as `POST /sap/bc/adt/oo/classrun/<CLASS>`.
+ * NetWeaver / ECC (7.50) rejects POST with
+ *   "Resource controller does not support method POST"
+ * and runs the class on `GET` of the same URL instead, answering the console
+ * output in the response body. Both shapes are tried, POST first.
+ */
+async function runClassCompat(client, className) {
+    const url = `/sap/bc/adt/oo/classrun/${String(className).toUpperCase()}`;
+    try {
+        const res = await client.httpClient.request(url, {
+            method: 'POST', headers: { Accept: 'text/plain' },
+        });
+        return String(res.body ?? '');
+    } catch (err) {
+        const status = err?.err ?? err?.status ?? err?.statusCode;
+        if (status !== 405 && status !== 404) throw err;
+        const res = await client.httpClient.request(url, {
+            method: 'GET', headers: { Accept: 'text/plain' },
+        });
+        return String(res.body ?? '');
+    }
+}
+
+/**
  * Creates the throw-away class, uploads the generated source, activates it and
  * runs it. Returns the parsed console output.
  *
  * @returns {Promise<{ ok: boolean, output: string, results: any[], error?: string,
  *                     activation?: any, deleted?: boolean }>}
  */
-async function runMetadataClass(ctx, source, { packageName, transport }) {
-    const url = classObjectUrl(HELPER_CLASS);
-    const deletedPreviously = await deleteHelperClass(ctx, HELPER_CLASS, transport);
-
-    await ctx.client.createObject(
-        'CLAS/OC',
-        HELPER_CLASS,
-        ctx.helperPackage,
-        'abap-cli prog-xml helper (auto-deleted)',
-        `/sap/bc/adt/packages/${ctx.helperPackage.toLowerCase()}`,
-        ctx.owner,
-        transport,
-    );
-
-    const result = { ok: false, output: '', results: [], deletedPreviously };
+async function runMetadataClass(ctx, source, { packageName, transport, className = HELPER_CLASS }) {
+    const url = classObjectUrl(className);
+    const result = { ok: false, output: '', results: [], deletedPreviously: false };
     try {
+        result.deletedPreviously = await deleteHelperClass(ctx, className, transport);
+        await ctx.client.createObject(
+            'CLAS/OC',
+            className,
+            ctx.helperPackage,
+            'abap-cli prog-xml helper (auto-deleted)',
+            `/sap/bc/adt/packages/${ctx.helperPackage.toLowerCase()}`,
+            ctx.owner,
+            transport,
+        );
+
         // --- upload source ---
         const lock = await ctx.client.lock(url);
         try {
@@ -1194,7 +1339,7 @@ async function runMetadataClass(ctx, source, { packageName, transport }) {
         const act = await ctx.client.activate([{
             'adtcore:uri': url,
             'adtcore:type': 'CLAS/OC',
-            'adtcore:name': HELPER_CLASS,
+            'adtcore:name': className,
         }], false);
         result.activation = act;
         if (!act.success) {
@@ -1211,7 +1356,7 @@ async function runMetadataClass(ctx, source, { packageName, transport }) {
         // calling it here gives the fresh session classrun needs.
         // (Session *type* is irrelevant — a brand-new stateful client works too.)
         await ctx.client.login();
-        result.output = await ctx.client.runClass(HELPER_CLASS);
+        result.output = await runClassCompat(ctx.client, className);
         const parsed = parseClassrunOutput(result.output);
         result.results = parsed.results;
         result.startMarkerSeen = parsed.startMarkerSeen;
@@ -1224,11 +1369,21 @@ async function runMetadataClass(ctx, source, { packageName, transport }) {
                 || (parsed.startMarkerSeen ? 'helper class produced no result lines' : 'helper class did not run');
         }
         return result;
+    } catch (err) {
+        // The ABAP-side importer itself is unavailable (classrun endpoint
+        // missing on this release, $TMP not writable, …). Report it — never
+        // let it abort the file, the ADT stages may already have succeeded.
+        result.error = err?.message ?? String(err);
+        return result;
     } finally {
         if (ctx.keepHelper) {
             result.deleted = false;
         } else {
-            result.deleted = await deleteHelperClass(ctx, HELPER_CLASS, transport);
+            try {
+                result.deleted = await deleteHelperClass(ctx, className, transport);
+            } catch {
+                result.deleted = false;
+            }
         }
     }
 }
@@ -1247,9 +1402,10 @@ function parseClassrunOutput(raw) {
         const t = line.trim();
         if (t.includes(HELPER_START)) startMarkerSeen = true;
         if (t.includes(HELPER_END)) endMarkerSeen = true;
-        if (!/^(DYNPRO|CUA)::/.test(t)) continue;
+        if (!/^(DYNPRO|CUA|TEXTPOOL)::/.test(t)) continue;
         const parts = t.split(FIELD_SEP);
         // DYNPRO::<screen>::OK::  /  CUA::<status>::ERR::<subrc>::<msg>
+        // TEXTPOOL::<count> element(s)::OK::
         results.push({
             kind: parts[0],
             id: parts[1] ?? '',
@@ -1355,11 +1511,18 @@ async function pushOne(ctx, file) {
     const unsupported = [];
     const skippedStages = [];
 
-    /** Locks `lockUrl`, runs `fn(lockHandle)`, then always tries to unlock. */
+    let objectTransport = ctx.transport;
+
+    /** Locks `lockUrl`, runs `fn(lockHandle, actualTransport)`, then unlocks. */
     const withLock = async (lockUrl, fn) => {
         const l = await ctx.client.lock(lockUrl);
+        const lockTransport = String(l.CORRNR ?? '').trim() || objectTransport;
+        if (lockTransport && lockTransport !== objectTransport) {
+            log(`transp : reusing object lock request ${lockTransport}`);
+            objectTransport = lockTransport;
+        }
         try {
-            return await fn(l.LOCK_HANDLE);
+            return await fn(l.LOCK_HANDLE, lockTransport);
         } finally {
             try {
                 await ctx.client.unLock(lockUrl, l.LOCK_HANDLE);
@@ -1369,19 +1532,28 @@ async function pushOne(ctx, file) {
         }
     };
 
-    /** Runs one stage, degrading gracefully when its ADT endpoint is absent. */
+    /**
+     * Runs one stage, degrading gracefully when its ADT endpoint is absent.
+     *
+     * Returns `'ok' | 'unsupported' | 'failed'`. A stage failure NEVER aborts
+     * the file: ECC/NetWeaver releases are missing several S/4HANA ADT
+     * services (e.g. `/sap/bc/adt/textelements`), and a hard abort there would
+     * also lose the dynpro / GUI-status import that comes afterwards. The
+     * caller logs the reason and switches to the ABAP-side fallback instead.
+     */
     const stage = async (name, lockUrl, fn, okMsg) => {
         try {
             await withLock(lockUrl, fn);
             log(okMsg);
-            return true;
+            return 'ok';
         } catch (err) {
-            if (err instanceof EndpointUnsupportedError) {
+            if (err instanceof EndpointUnsupportedError || isEndpointMissing(err)) {
                 unsupported.push(name);
                 log(`${name}: SKIPPED — ADT endpoint not available on this system`);
-                return false;
+                return 'unsupported';
             }
-            throw err;
+            log(`${name}: FAILED — ${err?.message ?? err}`);
+            return 'failed';
         }
     };
 
@@ -1391,16 +1563,18 @@ async function pushOne(ctx, file) {
     // "Resource REPT <name> is not locked (invalid lock handle: …)".
     const teUrl = `/sap/bc/adt/textelements/programs/${objectName.toLowerCase()}`;
     let textpoolPushed = false;
+    let textpoolAllOk = true;
     for (const [category, count] of [
         ['symbols', tpool.symbols.length],
         ['selections', tpool.selections.length],
         ['headings', tpool.headings.length],
     ]) {
         if (count === 0) continue;
-        const pushed = await stage(category, teUrl, lockHandle => putTextElements(
-            ctx.client, teUrl, category, tpool[category], lockHandle, ctx.transport, isoLanguage,
+        const outcome = await stage(category, teUrl, (lockHandle, lockTransport) => putTextElements(
+            ctx.client, teUrl, category, tpool[category], lockHandle, lockTransport, isoLanguage,
         ), `textpool[${category}]: pushed ${count} (sap-language=${isoLanguage})`);
-        textpoolPushed = textpoolPushed || pushed;
+        textpoolPushed = textpoolPushed || outcome === 'ok';
+        textpoolAllOk = textpoolAllOk && outcome === 'ok';
     }
     for (const w of (tpool.warnings ?? [])) log(w);
 
@@ -1408,20 +1582,28 @@ async function pushOne(ctx, file) {
     let cuaPushed = false;
     let dynprosPushed = false;
     if (cua) {
-        cuaPushed = await stage('cua', objectUrl,
-            lockHandle => pushCua(ctx.client, objectUrl, wrapCua(blockOf(xml, 'CUA')), lockHandle, ctx.transport),
-            'cua: pushed via ADT');
+        cuaPushed = (await stage('cua', objectUrl,
+            (lockHandle, lockTransport) => pushCua(
+                ctx.client, objectUrl, wrapCua(blockOf(xml, 'CUA')), lockHandle, lockTransport),
+            'cua: pushed via ADT')) === 'ok';
     }
     if (dynpros.length > 0) {
         const bodies = dynproItems.map(item => wrapDynpro(item));
-        dynprosPushed = await stage('dynpros', objectUrl,
-            lockHandle => pushDynpros(ctx.client, objectUrl, bodies, lockHandle, ctx.transport),
-            `dynpros: pushed ${dynpros.length} screen(s) via ADT`);
+        dynprosPushed = (await stage('dynpros', objectUrl,
+            (lockHandle, lockTransport) => pushDynpros(
+                ctx.client, objectUrl, bodies, lockHandle, lockTransport),
+            `dynpros: pushed ${dynpros.length} screen(s) via ADT`)) === 'ok';
     }
 
     // --- 3. classrun fallback for whatever the ADT endpoints could not do --
     const needFallback = (cua && !cuaPushed) || (dynpros.length > 0 && !dynprosPushed);
     let classrunResult = null;
+    let outType;
+    /** Resolved once: `if_oo_adt_classrun_out` (S/4HANA) vs `if_oo_adt_intrnl_classrun` (ECC). */
+    const ensureOutType = async () => {
+        if (!outType) outType = await resolveClassrunOutType(ctx.client);
+        return outType;
+    };
     if (needFallback) {
         if (!ctx.classrun) {
             skippedStages.push('classrun (disabled)');
@@ -1433,7 +1615,8 @@ async function pushOne(ctx, file) {
                 sapLanguage,
                 dynpros: dynprosPushed ? [] : dynpros,
                 cua: (cua && !cuaPushed) ? cua : null,
-                transport: ctx.transport,
+                transport: objectTransport,
+                outType: await ensureOutType(),
             });
             classrunResult = await runMetadataClass(ctx, source, {
                 packageName: runPackage,
@@ -1498,7 +1681,52 @@ async function pushOne(ctx, file) {
             'text elements');
     }
 
-    const ok = !needFallback || (classrunResult?.ok === true);
+    // --- 5. text elements: ABAP-side fallback ------------------------------
+    // Releases without `/sap/bc/adt/textelements` (ECC / NetWeaver, the 404 is
+    // reported as "Resource … does not exist") cannot take the ADT path at
+    // all, and a refused activation leaves a previously pushed textpool in the
+    // inactive version. Both cases are covered by `INSERT TEXTPOOL … STATE 'A'`
+    // (the same statement abapGit's `deserialize_textpool` uses), which writes
+    // the ACTIVE text pool directly — no activation needed afterwards.
+    const tpoolRows = tpool.rows ?? [];
+    const textpoolConfirmed = textpoolAllOk && activated;
+    let textpoolResult = null;
+    if (tpoolRows.length > 0 && !textpoolConfirmed) {
+        if (!ctx.classrun) {
+            skippedStages.push('textpool classrun (disabled)');
+            log('textpool: ABAP fallback SKIPPED — ABAP-side importer disabled (ABAP_PROG_XML_CLASSRUN=0)');
+        } else {
+            log(`textpool: ABAP fallback — INSERT TEXTPOOL, ${tpoolRows.length} row(s), ` +
+                `language ${sapLanguage}`);
+            const tpSource = generateClassrunSource({
+                program: objectName,
+                packageName: runPackage,
+                sapLanguage,
+                textpool: tpoolRows,
+                className: TEXTPOOL_HELPER_CLASS,
+                outType: await ensureOutType(),
+            });
+            textpoolResult = await runMetadataClass(ctx, tpSource, {
+                packageName: runPackage,
+                transport: ctx.transport,
+                className: TEXTPOOL_HELPER_CLASS,
+            });
+            for (const r of textpoolResult.results) {
+                log(`${r.kind.toLowerCase()}[${r.id}]: ${r.status === 'OK' ? 'pushed' : 'FAILED'} (ABAP) ${r.detail}`);
+            }
+            log(textpoolResult.ok
+                ? `textpool: pushed via ${TEXTPOOL_HELPER_CLASS}`
+                    + `${textpoolResult.deleted ? ' (helper class removed)' : ''}`
+                : `textpool: ABAP fallback FAILED — ${textpoolResult.error}`);
+            if (!textpoolResult.ok) {
+                stages.push(`textpool raw output: ${String(textpoolResult.output ?? '').replace(/\s+/g, ' ').slice(0, 500)}`);
+            }
+        }
+    }
+
+    const classrunOk = !needFallback || (classrunResult?.ok === true);
+    const textpoolOk = tpoolRows.length === 0 || textpoolConfirmed || (textpoolResult?.ok === true);
+    const ok = classrunOk && textpoolOk;
     return {
         object: objectName,
         language: isoLanguage,
@@ -1508,6 +1736,9 @@ async function pushOne(ctx, file) {
         skippedStages,
         classrun: classrunResult
             ? { ok: classrunResult.ok, error: classrunResult.error, results: classrunResult.results }
+            : undefined,
+        textpool: textpoolResult
+            ? { ok: textpoolResult.ok, error: textpoolResult.error, results: textpoolResult.results }
             : undefined,
         ok,
     };
@@ -1623,6 +1854,7 @@ export default /** @type {import('abap-cli/dist/src/abap_cli/extensions/types.js
             }
         } finally {
             for (const c of clientCache.values()) {
+                try { await c.dropSession(); } catch { /* ignore */ }
                 try { await c.logout(); } catch { /* ignore */ }
             }
         }

@@ -10,6 +10,7 @@ import org.eclipse.search.ui.text.Match;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ISharedImages;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Search result shown in the Eclipse Search view. Elements are
@@ -110,8 +111,7 @@ public final class AbapCodeSearchResult extends AbstractTextSearchResult {
 
     private static void log(String message) {
         try {
-            org.eclipse.core.runtime.Platform
-                    .getLog(org.eclipse.core.runtime.Platform.getBundle("com.sap.abap.ai.completion"))
+            PluginLog.getLog()
                     .log(new org.eclipse.core.runtime.Status(
                             org.eclipse.core.runtime.IStatus.INFO, "com.sap.abap.ai.completion", message));
         } catch (Throwable ignored) {

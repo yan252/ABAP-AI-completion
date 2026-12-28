@@ -25,6 +25,7 @@ import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 把 "Show In → Project Explorer" 与 Project Explorer 工具栏的
@@ -46,7 +47,7 @@ import com.sap.abap.ai.completion.preferences.AIConfiguration;
  */
 public class RecentlyModifiedLinkHelper implements ILinkHelper {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String ADT_BUNDLE = "com.sap.adt.projectexplorer.ui";
     private static final String ADT_LINK_HELPER_CLASS =

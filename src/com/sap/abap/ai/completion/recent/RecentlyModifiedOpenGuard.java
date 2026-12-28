@@ -28,6 +28,7 @@ import org.eclipse.ui.texteditor.ITextEditor;
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.codesearch.CodeSearchContext;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "最近修改" 下 INCLUDE 程序子节点的打开守卫。
@@ -48,7 +49,7 @@ import com.sap.abap.ai.completion.preferences.AIConfiguration;
  */
 public final class RecentlyModifiedOpenGuard {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     /** 向上查找 INCLUDE 祖先的最大层数（include → 子例程目录 → FORM）。 */
     private static final int MAX_DEPTH = 16;

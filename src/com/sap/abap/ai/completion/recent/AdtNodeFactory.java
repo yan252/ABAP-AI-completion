@@ -16,6 +16,7 @@ import org.eclipse.core.runtime.Status;
 import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 通过反射构造 ADT 原生的 Repository Object 树节点。
@@ -30,7 +31,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 public final class AdtNodeFactory {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_RIS_SEARCH = "com.sap.adt.ris.search";
     private static final String BUNDLE_PROJECT_EXPLORER_UI = "com.sap.adt.projectexplorer.ui";

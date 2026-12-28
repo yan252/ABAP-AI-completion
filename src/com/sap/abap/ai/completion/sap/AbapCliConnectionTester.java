@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * abapGit（abap-cli）方式的 SAP 连接测试。
@@ -646,7 +647,7 @@ public final class AbapCliConnectionTester {
             com.sap.abap.ai.completion.Activator activator =
                     com.sap.abap.ai.completion.Activator.getDefault();
             if (activator != null) {
-                activator.getLog().log(new org.eclipse.core.runtime.Status(
+                PluginLog.getLog().log(new org.eclipse.core.runtime.Status(
                         org.eclipse.core.runtime.IStatus.INFO,
                         com.sap.abap.ai.completion.Activator.PLUGIN_ID,
                         "[AbapCliConnectionTester] " + message, null));

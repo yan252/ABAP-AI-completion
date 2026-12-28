@@ -98,11 +98,12 @@ public final class BatchTemplateImportService {
             return;
         }
 
-        // ===== [2] 输入 PACKAGE / 新程序名 =====
+        // ===== [2] 输入 PACKAGE / 新程序名（包名默认带入上一次导入使用的值） =====
         String ivPackage = AbapGitImportSupport.promptZy(
                 ImportMessages.get("batchImport.dialog.title"),
                 ImportMessages.get("batchImport.prompt.package"),
-                true);
+                true,
+                AbapGitImportSupport.lastImportPackage());
         if (ivPackage == null) return;
 
         String ivProgName = AbapGitImportSupport.promptZy(
@@ -111,12 +112,16 @@ public final class BatchTemplateImportService {
                 false);
         if (ivProgName == null) return;
 
-        // [2.5] 传输请求（可选）。留空 = 自动创建新请求。
+        // [2.5] 传输请求（可选）。留空 = 自动创建新请求；默认带入上一次使用的请求号。
         String ivTransport = AbapGitImportSupport.prompt(
                 ImportMessages.get("batchImport.dialog.title"),
-                ImportMessages.get("batchImport.prompt.transport"));
+                ImportMessages.get("batchImport.prompt.transport"),
+                AbapGitImportSupport.lastImportTransport());
         if (ivTransport == null) return; // 用户取消
         final String transportInputFinal = ivTransport.trim().isEmpty() ? null : ivTransport.trim();
+
+        // 记住本次使用的包与请求号，下次导入时默认填入
+        AbapGitImportSupport.saveLastImport(ivPackage, transportInputFinal);
 
         // ===== 进度对话框跑解压 + 改名 + abap-cli 各步 =====
         final Path stageFinal = stageRoot;

@@ -17,6 +17,7 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Opens a search hit through the ADT navigation service.
@@ -32,7 +33,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 final class AbapObjectNavigator {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_ADT_CORE_UI = "com.sap.adt.tools.core.ui";
     private static final String CLS_NAVIGATION_FACTORY =

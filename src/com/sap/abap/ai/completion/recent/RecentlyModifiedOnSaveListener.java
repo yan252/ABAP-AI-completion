@@ -32,6 +32,7 @@ import org.eclipse.ui.texteditor.ITextEditor;
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.parser.AbapLanguageDetector;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 监听 ABAP 编辑器"保存成功"事件（dirty 标志 true→false），把当前对象写入
@@ -47,7 +48,7 @@ import com.sap.abap.ai.completion.preferences.AIConfiguration;
  */
 public class RecentlyModifiedOnSaveListener implements IPartListener2 {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     /** Project Explorer 视图 ID。 */
     private static final String PROJECT_EXPLORER_ID = "org.eclipse.ui.navigator.ProjectExplorer";

@@ -144,6 +144,43 @@ function argvValue(argv, flag) {
     return undefined;
 }
 
+/** Returns the request only when SAP says the current user already owns the lock. */
+function sameUserRequestLock(error, currentUser) {
+    const user = String(currentUser ?? '').trim().toUpperCase();
+    if (!user) return null;
+    const text = [error?.message, error?.localizedMessage,
+        error?.parent?.response?.body, error?.response?.body]
+        .filter(v => typeof v === 'string').join(' ');
+    let match = text.match(/\balready locked in (?:the )?request\s+([A-Z0-9]+)\s+of user\s+([A-Z0-9_@.-]+)/i);
+    if (match) return match[2].toUpperCase() === user ? match[1].toUpperCase() : null;
+    match = text.match(/已在用户\s*([^\s，。；]+)\s*的请求\s*([A-Z0-9]+)\s*中锁定/i);
+    return match && match[1].toUpperCase() === user ? match[2].toUpperCase() : null;
+}
+
+/** Reads an existing CTS request lock before a create POST, without stealing foreign locks. */
+async function sameUserCtsLock(client, objectUrl, packageName, currentUser) {
+    const info = await client.transportInfo(objectUrl, packageName, 'I');
+    const header = info?.LOCKS?.HEADER;
+    if (!header?.TRKORR || !header?.AS4USER) return null;
+    return String(header.AS4USER).toUpperCase() === String(currentUser ?? '').toUpperCase()
+        ? String(header.TRKORR).toUpperCase() : null;
+}
+
+/** Retries one SAP write with an existing same-user request lock, at most once. */
+async function withSameUserRequestRetry(operation, transport, currentUser) {
+    try {
+        return { response: await operation(transport), transport, reused: false };
+    } catch (error) {
+        const lockTransport = sameUserRequestLock(error, currentUser);
+        if (!lockTransport || lockTransport === String(transport ?? '').toUpperCase()) throw error;
+        return {
+            response: await operation(lockTransport),
+            transport: lockTransport,
+            reused: true,
+        };
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1.5 Language mapping + textpool helpers
 // ---------------------------------------------------------------------------
@@ -590,8 +627,9 @@ async function pushTextElements(client, objectName, textpool, transport, isInclu
         try {
             /** @type {Record<string, string>} */
             const qs = { lockHandle: lock.LOCK_HANDLE };
+            const lockTransport = String(lock.CORRNR ?? '').trim() || transport;
             if (language) qs['sap-language'] = language;
-            if (transport) qs.corrNr = transport;
+            if (lockTransport) qs.corrNr = lockTransport;
             await client.httpClient.request(`${teUrl}/source/${category}`, {
                 method: 'PUT',
                 body,
@@ -671,10 +709,11 @@ async function updateDescription(client, parsed, packageName, transport) {
 
     const lock = await client.lock(loc.url);
     const lockHandle = lock.LOCK_HANDLE;
+    const effectiveTransport = String(lock.CORRNR ?? '').trim() || transport;
     try {
         /** @type {Record<string, string>} */
         const qs = { lockHandle };
-        if (transport) qs.corrNr = transport;
+        if (effectiveTransport) qs.corrNr = effectiveTransport;
         await client.httpClient.request(loc.url, {
             method: 'PUT',
             body,
@@ -690,7 +729,7 @@ async function updateDescription(client, parsed, packageName, transport) {
     let textpoolPush = { ok: false, skipped: true, results: [], error: 'not attempted' };
     try {
         textpoolPush = await pushTextElements(
-            client, objectName, textpool, transport, isInclude, language,
+            client, objectName, textpool, effectiveTransport, isInclude, language,
         );
     } catch (e) {
         textpoolPush = { ok: false, results: [], error: e?.message ?? String(e) };
@@ -771,23 +810,34 @@ async function createOne(client, packageName, transport, parsed, opts = {}) {
                  error: `object does not exist (update-only mode; nothing to update)` };
     }
 
-    // 2. Build POST body
-    const body = buildCreateBody({
-        objectName, typeId, description, rootName, rootXmlns,
-        language, packageName, transport,
-    });
-
-    // 3. POST create
-    const qs = transport ? { corrNr: transport } : {};
+    // 2. POST create. If an earlier import left the object in this user's old
+    // request, repeat the identical create with that request instead of failing.
+    let effectiveTransport = transport;
+    try {
+        const lockTransport = await sameUserCtsLock(client,
+            `${endpointUrlPath}/${objectName.toLowerCase()}`, packageName, opts.sapUser);
+        if (lockTransport && lockTransport !== effectiveTransport) {
+            log(`transp : reusing existing CTS lock request ${lockTransport}`);
+            effectiveTransport = lockTransport;
+        }
+    } catch { /* no existing CTS lock; use the supplied request */ }
     log(`create : POST ${endpointUrlPath} (SUBC=${subc})`);
     try {
-        const resp = await client.httpClient.request(endpointUrlPath, {
-            method: 'POST',
-            body,
-            headers: { 'Content-Type': contentType, Accept: 'application/xml' },
-            qs,
-        });
-        log('create : POST OK');
+        const created = await withSameUserRequestRetry(async corrNr => {
+            const body = buildCreateBody({
+                objectName, typeId, description, rootName, rootXmlns,
+                language, packageName, transport: corrNr,
+            });
+            return client.httpClient.request(endpointUrlPath, {
+                method: 'POST',
+                body,
+                headers: { 'Content-Type': contentType, Accept: 'application/xml' },
+                qs: corrNr ? { corrNr } : {},
+            });
+        }, effectiveTransport, opts.sapUser);
+        effectiveTransport = created.transport;
+        log(`create : POST OK${created.reused
+            ? ` (reused same-user lock request ${created.transport})` : ''}`);
     } catch (e) {
         log(`create : POST FAILED — ${e?.message ?? e}`);
         return { object: objectName, subc, action: 'failed', stages,
@@ -819,7 +869,7 @@ async function createOne(client, packageName, transport, parsed, opts = {}) {
     //    textelements API for it to show in SE38.
     try {
         const tr = await pushTextElements(
-            client, objectName, textpool, transport, subc === 'I', language,
+            client, objectName, textpool, effectiveTransport, subc === 'I', language,
         );
         logTextpoolResult(log, tr);
     } catch (e) {
@@ -926,7 +976,10 @@ async function runAction(ctx, opts, args, forcedUpdateOnly) {
         try {
             const parsed = await parseProgXml(f);
             const client = await clientFor(parsed.language);
-            const r = await createOne(client, abapJson.package, transport, parsed, { updateOnly });
+            const r = await createOne(client, abapJson.package, transport, parsed, {
+                updateOnly,
+                sapUser: creds.username,
+            });
             results.push(r);
         } catch (err) {
             results.push({
@@ -936,6 +989,11 @@ async function runAction(ctx, opts, args, forcedUpdateOnly) {
                 ...(process.env.ABAP_DEBUG ? { stack: err?.stack } : {}),
             });
         }
+    }
+
+    for (const client of clientCache.values()) {
+        try { await client.dropSession(); } catch { /* best effort */ }
+        try { await client.logout(); } catch { /* best effort */ }
     }
 
     if (prettyJson) {

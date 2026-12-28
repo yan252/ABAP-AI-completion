@@ -6,7 +6,7 @@ $src = "$proj\src"
 # ("Unresolved compilation problems") which crash the bundle activator at runtime.
 $bin = "$proj\_build"
 $dist = "$proj\dist"
-$jarPath = "$dist\com.sap.abap.ai.completion_1.2.100.jar"
+$jarPath = "$dist\com.sap.abap.ai.completion_1.2.109.jar"
 
 $ecj = "$proj\lib\ecj-4.34.jar"
 $p2Pool = "D:\Users\96000217\eclipse\plugins"
@@ -166,7 +166,7 @@ Write-Host "============================================"
 #   releases/download/abap-cli-runtime/abap-cli-runtime.zip
 # (AbapCliRuntime.RUNTIME_ZIP_URL) - no plugin version involved. Re-upload
 # the asset ONLY when abap-cli/extensions changed, and bump $runtimeVersion.
-$runtimeVersion = "1.0.0"
+$runtimeVersion = "1.0.3"
 $runtimeZip = "$dist\abap-cli-runtime.zip"
 Write-Host "`n=== Packaging abap-cli runtime zip (fixed-name GitHub Release asset) ==="
 Set-Content -Path "$stageOut\RUNTIME_VERSION" -Value $runtimeVersion -NoNewline -Encoding Ascii

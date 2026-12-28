@@ -24,6 +24,7 @@ import com.sap.conn.jco.JCoDestinationManager;
 import com.sap.conn.jco.JCoFunction;
 import com.sap.conn.jco.JCoParameterList;
 import com.sap.conn.jco.JCoTable;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Executes the ABAP object search through RFC_READ_TABLE on the ADT
@@ -52,7 +53,7 @@ import com.sap.conn.jco.JCoTable;
  */
 final class AbapObjectSearchClient {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_ADT_PROJECT = "com.sap.adt.project";
     private static final String CLS_PROJECT_FACTORY =

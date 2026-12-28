@@ -25,6 +25,7 @@ import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * "最近修改" 本地存储：按项目名分组，持久化到工作区 .metadata 下。
@@ -37,7 +38,7 @@ public final class RecentlyModifiedStore {
     private static final String LINE_SEP = "\n";
     private static final String FIELD_SEP = "|";
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static volatile RecentlyModifiedStore INSTANCE;
 

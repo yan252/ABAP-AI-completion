@@ -17,6 +17,7 @@ import com.sap.conn.jco.JCoDestination;
 import com.sap.conn.jco.JCoDestinationManager;
 import com.sap.conn.jco.JCoFunction;
 import com.sap.conn.jco.JCoTable;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 通过 RFC 从 SAP 后端读取事务码文本（表 TSTCT）。
@@ -31,7 +32,7 @@ import com.sap.conn.jco.JCoTable;
  */
 public final class TcodeTextService {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_ADT_PROJECT = "com.sap.adt.project";
     private static final String CLS_FACTORY = "com.sap.adt.project.AdtCoreProjectServiceFactory";

@@ -16,6 +16,7 @@ import org.eclipse.core.runtime.jobs.Job;
 import org.osgi.framework.Bundle;
 
 import com.sap.abap.ai.completion.Activator;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * 保存 ABAP 对象时，同时把对象加入 ADT 标准 "Favorite Objects" 节点
@@ -34,7 +35,7 @@ import com.sap.abap.ai.completion.Activator;
  */
 public final class AdtFavoritesUpdater {
 
-    private static final ILog LOG = Platform.getLog(Platform.getBundle(Activator.PLUGIN_ID));
+    private static final ILog LOG = PluginLog.getLog();
 
     private static final String BUNDLE_RIS_SEARCH = "com.sap.adt.ris.search";
     private static final String BUNDLE_RIS_MODEL = "com.sap.adt.ris.model";

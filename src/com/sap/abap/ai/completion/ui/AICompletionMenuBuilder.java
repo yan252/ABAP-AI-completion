@@ -140,6 +140,7 @@ public final class AICompletionMenuBuilder {
         // (stage directory + node), renaming ztemplate10 to the user-entered name.
         final MenuItem multiTabItem = new MenuItem(templateMenu, SWT.PUSH);
         multiTabItem.setText(Messages.get("menu.simpleQueryTemplate"));
+        multiTabItem.setToolTipText(Messages.get("menu.tip.simpleQueryTemplate"));
         multiTabItem.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
@@ -151,10 +152,37 @@ public final class AICompletionMenuBuilder {
         // groups/modules (FUGR/FM) from ZTEMPLATE20.zip via abap-cli.
         final MenuItem batchItem = new MenuItem(templateMenu, SWT.PUSH);
         batchItem.setText(Messages.get("menu.batchImportTemplates"));
+        batchItem.setToolTipText(Messages.get("menu.tip.batchImportTemplates"));
         batchItem.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 BatchTemplateImportService.runImport();
+            }
+        });
+
+        // Master-Detail Dual ALV Template: imports ZTEMPLATE30.zip with the same
+        // orchestration as the Simple Query Handler template.
+        final MenuItem masterDetailItem = new MenuItem(templateMenu, SWT.PUSH);
+        masterDetailItem.setText(Messages.get("menu.masterDetailAlvTemplate"));
+        masterDetailItem.setToolTipText(Messages.get("menu.tip.masterDetailAlvTemplate"));
+        masterDetailItem.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                MultiTabTemplateImportService.runImport(
+                        MultiTabTemplateImportService.MASTER_DETAIL_ALV);
+            }
+        });
+
+        // MB52 Field Extension Template: imports ZTEMPLATE40.zip with the same
+        // orchestration as the Master-Detail Dual ALV template.
+        final MenuItem mb52Item = new MenuItem(templateMenu, SWT.PUSH);
+        mb52Item.setText(Messages.get("menu.mb52FieldTemplate"));
+        mb52Item.setToolTipText(Messages.get("menu.tip.mb52FieldTemplate"));
+        mb52Item.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                MultiTabTemplateImportService.runImport(
+                        MultiTabTemplateImportService.MB52_FIELD_EXTENSION);
             }
         });
 

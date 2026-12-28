@@ -21,18 +21,18 @@ import com.sap.abap.ai.completion.recent.NavigatorUtil;
 import com.sap.abap.ai.completion.recent.RecentlyModifiedStore;
 
 /**
- * "SAP 扩展 / SAP Extensions" 偏好页：SAP 相关扩展功能的配置。
+ * "SAP 扩展 / SAP Extensions" 偏好页：SAP 相关扩展功能的说明与配置。
  *
- * <p>目前包含两组：</p>
+ * <p>页面内容：</p>
  * <ul>
- *   <li>SAP 项目登录：登录对话框中的用户名 / Client / 语言可编辑，并可带入默认用户名。</li>
+ *   <li>开头：本插件对 SAP ADT 提供的扩展功能说明（收藏事务码、最近修改、搜索、
+ *       登录增强、F8 跨项目运行、Link with Editor 定位等）；</li>
  *   <li>Recently Modified：最大记录修改对象数（每个项目，默认 20）——超出时移除最旧的对象，
  *       保证 Project Explorer 中 "Recently Modified" 节点下数量不大于此配置。</li>
  * </ul>
  */
 public class SapExtensionPreferencePage extends PreferencePage implements IWorkbenchPreferencePage {
 
-    private Text txtDefaultLogonUser;
     private Text txtMaxEntries;
 
     private IPreferenceStore store;
@@ -54,24 +54,15 @@ public class SapExtensionPreferencePage extends PreferencePage implements IWorkb
         main.setLayoutData(new GridData(GridData.FILL_BOTH));
 
         Group g = new Group(main, SWT.NONE);
-        g.setText(Messages.get("extPage.group.logon"));
-        g.setLayout(new GridLayout(2, false));
+        g.setText(Messages.get("extPage.group.features"));
+        g.setLayout(new GridLayout(1, false));
         g.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
-        Label userLabel = new Label(g, SWT.NONE);
-        userLabel.setText(Messages.get("extPage.label.defaultLogonUser"));
-
-        txtDefaultLogonUser = new Text(g, SWT.BORDER);
-        // SAP 用户名字段长度为 12，与 ADT 登录对话框一致
-        txtDefaultLogonUser.setTextLimit(12);
-        txtDefaultLogonUser.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-
-        Label logonNote = new Label(g, SWT.WRAP);
-        logonNote.setText(Messages.get("extPage.note.logon"));
-        GridData lnd = new GridData(GridData.FILL_HORIZONTAL);
-        lnd.horizontalSpan = 2;
-        lnd.widthHint = 500;
-        logonNote.setLayoutData(lnd);
+        Label features = new Label(g, SWT.WRAP);
+        features.setText(Messages.get("extPage.intro.features"));
+        GridData featuresData = new GridData(GridData.FILL_HORIZONTAL);
+        featuresData.widthHint = 500;
+        features.setLayoutData(featuresData);
 
         Group recentGroup = new Group(main, SWT.NONE);
         recentGroup.setText(Messages.get("extPage.group.recentlyModified"));
@@ -101,7 +92,6 @@ public class SapExtensionPreferencePage extends PreferencePage implements IWorkb
     private final ModifyListener onModify = e -> validate();
 
     private void loadValues() {
-        txtDefaultLogonUser.setText(store.getString(PreferenceConstants.DEFAULT_LOGON_USER));
         txtMaxEntries.setText(String.valueOf(RecentlyModifiedStore.getMaxEntries()));
     }
 
@@ -123,8 +113,6 @@ public class SapExtensionPreferencePage extends PreferencePage implements IWorkb
     @Override
     public boolean performOk() {
         if (!validate()) return false;
-        store.setValue(PreferenceConstants.DEFAULT_LOGON_USER,
-                txtDefaultLogonUser.getText().trim());
         int max = Integer.parseInt(txtMaxEntries.getText().trim());
         store.setValue(PreferenceConstants.RECENTLY_MODIFIED_MAX_ENTRIES, max);
 
@@ -140,7 +128,6 @@ public class SapExtensionPreferencePage extends PreferencePage implements IWorkb
 
     @Override
     protected void performDefaults() {
-        txtDefaultLogonUser.setText("");
         txtMaxEntries.setText(String.valueOf(
                 PreferenceConstants.DEFAULT_RECENTLY_MODIFIED_MAX_ENTRIES));
         validate();

@@ -32,6 +32,7 @@ import com.sap.abap.ai.completion.parser.AbapLanguageDetector;
 import com.sap.abap.ai.completion.logging.AILogger;
 import com.sap.abap.ai.completion.preferences.AIConfiguration;
 import com.sap.abap.ai.completion.preferences.PreferenceConstants;
+import com.sap.abap.ai.completion.logging.PluginLog;
 
 /**
  * Listens to document changes and triggers AI code completion.
@@ -45,8 +46,7 @@ import com.sap.abap.ai.completion.preferences.PreferenceConstants;
  */
 public class AICompletionListener implements IDocumentListener, IPartListener {
 
-    private static final ILog PLATFORM_LOG = Platform.getLog(
-            Platform.getBundle("com.sap.abap.ai.completion"));
+    private static final ILog PLATFORM_LOG = PluginLog.getLog();
 
     private static void plog(String msg) {
         try {
