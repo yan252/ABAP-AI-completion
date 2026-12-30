@@ -31,7 +31,9 @@ import com.sap.abap.ai.completion.logging.PluginLog;
  * "最近修改" 本地存储：按项目名分组，持久化到工作区 .metadata 下。
  *
  * <p>格式（一行一条，竖线分隔）：</p>
- * <pre>projectName|objectName|type|timestamp|filePath|uri</pre>
+ * <pre>projectName|objectName|type|timestamp|filePath|uri|description|expandable</pre>
+ * <p>后两个字段（description / expandable）为 v1.2.110 起新增，旧文件缺少这两列时
+ * 按空描述、类型默认值处理。</p>
  */
 public final class RecentlyModifiedStore {
 
@@ -100,9 +102,9 @@ public final class RecentlyModifiedStore {
      * 类型过滤由调用方负责（这里只做存储 + 去重 + 截断）。
      */
     public synchronized void add(IProject project, String name, String type,
-            String filePath, String uri) {
+            String filePath, String uri, String description, boolean expandable) {
         if (project == null) return;
-        add(project.getName(), name, type, filePath, uri);
+        add(project.getName(), name, type, filePath, uri, description, expandable);
     }
 
     /** 从指定项目下移除匹配条目（按 name + type）。 */
@@ -123,7 +125,7 @@ public final class RecentlyModifiedStore {
 
     /** 按项目名添加（内部使用）。 */
     private synchronized void add(String projectName, String name, String type,
-            String filePath, String uri) {
+            String filePath, String uri, String description, boolean expandable) {
         List<RecentlyModifiedEntry> list = projectEntries.computeIfAbsent(
                 projectName, k -> new ArrayList<>());
 
@@ -132,7 +134,8 @@ public final class RecentlyModifiedStore {
                 && (type == null || type.equals(e.getType())));
 
         RecentlyModifiedEntry entry = new RecentlyModifiedEntry(
-                projectName, name, type, System.currentTimeMillis(), filePath, uri);
+                projectName, name, type, System.currentTimeMillis(), filePath, uri,
+                description, expandable);
         list.add(0, entry);
 
         trimList(list, getMaxEntries());
@@ -210,11 +213,15 @@ public final class RecentlyModifiedStore {
                 catch (NumberFormatException ignored) { continue; }
                 String filePath = parts[4];
                 String uri = parts.length >= 6 ? parts[5] : null;
+                // v1.2.110 新增：描述 + 可展开标志（旧文件没有这两列 → 空/默认）
+                String description = parts.length >= 7 ? parts[6] : null;
+                boolean expandable = parts.length >= 8 && "1".equals(parts[7]);
 
                 List<RecentlyModifiedEntry> list = loaded.computeIfAbsent(
                         projectName, k -> new ArrayList<>());
                 list.add(new RecentlyModifiedEntry(
-                        projectName, name, type, timestamp, filePath, uri));
+                        projectName, name, type, timestamp, filePath, uri,
+                        description, expandable));
             }
             projectEntries.clear();
             projectEntries.putAll(loaded);
@@ -240,6 +247,10 @@ public final class RecentlyModifiedStore {
                     writer.write(nullSafe(entry.getFilePath()));
                     writer.write(FIELD_SEP);
                     writer.write(nullSafe(entry.getUri()));
+                    writer.write(FIELD_SEP);
+                    writer.write(sanitize(entry.getDescription()));
+                    writer.write(FIELD_SEP);
+                    writer.write(entry.isExpandable() ? "1" : "0");
                     writer.write(LINE_SEP);
                 }
             }
@@ -251,6 +262,12 @@ public final class RecentlyModifiedStore {
 
     private static String nullSafe(String s) {
         return s == null ? "" : s;
+    }
+
+    /** 描述中不能出现字段分隔符/换行，否则会破坏单行存储格式。 */
+    private static String sanitize(String s) {
+        if (s == null) return "";
+        return s.replace(FIELD_SEP, " ").replace("\r", " ").replace("\n", " ");
     }
 
     private static void logWarn(String msg) {

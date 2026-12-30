@@ -1,11 +1,11 @@
 package com.sap.abap.ai.completion.tcode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.runtime.ILog;
-import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
@@ -13,9 +13,7 @@ import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.jface.viewers.Viewer;
 import org.eclipse.ui.navigator.CommonViewer;
 
-import com.sap.abap.ai.completion.Activator;
-import com.sap.abap.ai.completion.preferences.AIConfiguration;
-import com.sap.abap.ai.completion.logging.PluginLog;
+import com.sap.abap.ai.completion.recent.AdtNodeFactory;
 
 /**
  * "事务码收藏" 节点的内容提供器。
@@ -28,7 +26,8 @@ public class TcodeFavoriteContentProvider implements ITreeContentProvider {
 
     private static final Object[] EMPTY = new Object[0];
 
-    private static final ILog LOG = PluginLog.getLog();
+    /** 已尝试回填事务文本的项目（每个会话一次，避免反复连 SAP）。 */
+    private static final Set<String> TEXT_FETCH_ATTEMPTED = new HashSet<>();
 
     /** ADT ABAP 项目 nature（IAdtCoreProject.ABAP_PROJECT_NATURE 的常量值）。 */
     private static final String ABAP_PROJECT_NATURE = "com.sap.adt.abapnature";
@@ -43,7 +42,6 @@ public class TcodeFavoriteContentProvider implements ITreeContentProvider {
         if (parentElement instanceof IProject) {
             IProject project = (IProject) parentElement;
             if (!project.isAccessible() || !isAbapProject(project)) return EMPTY;
-            logDebug("getChildren(IProject=" + project.getName() + ") -> root node");
             return new Object[] { new TcodeFavoriteRoot(project) };
         }
         if (parentElement instanceof TcodeFavoriteRoot) {
@@ -92,21 +90,38 @@ public class TcodeFavoriteContentProvider implements ITreeContentProvider {
     }
 
     /**
-     * 首次展示某项目的收藏节点时预置默认事务码；若本次新写入了默认项，
-     * 则调度后台 Job 通过 RFC 回填事务文本（避免阻塞 UI 线程）。
-     * 幂等：已种子化或已有自定义收藏时直接返回。
+     * 首次展示某项目的收藏节点时预置默认事务码；若项目已登录且仍有条目缺少
+     * 事务文本，则调度后台 Job 通过 RFC 回填。
+     *
+     * <p>种子化本身只写本地存储，不访问 SAP；事务文本必须 RFC 连 SAP，
+     * 因此未登录时直接跳过——登录后再次展开该节点会走到这里补取。</p>
+     *
+     * <p>每个项目每个会话最多尝试一次，避免后端不可用时反复连 SAP。</p>
      */
     private static void ensureDefaultsIfNeeded(TcodeFavoriteRoot root) {
         try {
             IProject project = root.getProject();
             if (project == null || !project.isAccessible()) return;
-            boolean seeded = TcodeFavoriteStore.getInstance()
-                    .ensureDefaults(project.getName());
-            if (seeded) {
-                scheduleDefaultTextFetch(project);
+            String projectName = project.getName();
+            TcodeFavoriteStore.getInstance().ensureDefaults(projectName);
+            if (!AdtNodeFactory.isProjectLoggedOn(project)) return;
+            synchronized (TEXT_FETCH_ATTEMPTED) {
+                if (!TEXT_FETCH_ATTEMPTED.add(projectName)) return;
             }
+            if (!hasMissingText(projectName)) return;
+            scheduleDefaultTextFetch(project);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 是否存在尚无事务文本的收藏条目。 */
+    private static boolean hasMissingText(String projectName) {
+        for (TcodeFavoriteStore.Entry entry
+                : TcodeFavoriteStore.getInstance().getEntries(projectName)) {
+            String text = entry.getText();
+            if (text == null || text.isEmpty()) return true;
+        }
+        return false;
     }
 
     /**
@@ -153,16 +168,6 @@ public class TcodeFavoriteContentProvider implements ITreeContentProvider {
         // 不依赖启动时序。幂等（viewer 上有标记）。
         if (viewer instanceof CommonViewer) {
             TcodeFavoriteInitializer.attachDoubleClick((CommonViewer) viewer);
-        }
-    }
-
-    private static void logDebug(String msg) {
-        try {
-            if (AIConfiguration.isInterfaceLogDebugEnabled()) {
-                LOG.log(new Status(IStatus.INFO, Activator.PLUGIN_ID,
-                        "[TcodeFavorites] " + msg));
-            }
-        } catch (Exception ignored) {
         }
     }
 }

@@ -288,7 +288,7 @@ public final class AdtLogonUserHook {
                     ? "" : textUser.getText().trim();
             SapLogonPasswordStore.save(destinationId, user, password);
             LAST_SAVED_AT.put(destinationId, Long.valueOf(System.currentTimeMillis()));
-            log("password saved for '" + destinationId + "' (length " + password.length() + ")");
+            log("password saved for '" + destinationId + "'");
         }
 
         private String currentPassword() {

@@ -166,6 +166,21 @@ public class AICompletionListener implements IDocumentListener, IPartListener {
             if (dp != null && input != null) {
                 doc = dp.getDocument(input);
             }
+            // 工作区外的文件（例如 Eclipse Error Log 的 .log）只按编辑器 ID 和
+            // 文件扩展名判定，不做内容启发式：日志正文里常出现 REPORT/SELECT/IF
+            // 等关键字，会把普通文本文件误判成 ABAP 代码而附加补全。
+            if (file == null) {
+                String id = null;
+                try {
+                    id = te.getSite() == null ? null : te.getSite().getId();
+                } catch (Exception ignored) {
+                    // 取不到编辑器 ID 时按扩展名判定
+                }
+                if (id != null && id.toLowerCase().contains("abap")) {
+                    return true;
+                }
+                return AbapLanguageDetector.matchFileExtension(input);
+            }
             return AbapLanguageDetector.isAbapContext(te, file, doc);
         } catch (Exception e) {
             return false;

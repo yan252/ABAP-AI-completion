@@ -234,6 +234,18 @@
             contentProvider="com.sap.abap.ai.completion.recent.RecentlyModifiedContentProvider"
             labelProvider="com.sap.abap.ai.completion.recent.RecentlyModifiedLabelProvider"
             activeByDefault="true">
+         <!-- CNF 要求声明了 <actionProvider> 的 navigatorContent 必须同时提供
+              <enablement> 或 <possibleChildren>，否则启动时报
+              "An actionProvider has been defined as the child of a navigatorContent
+              extension that does not specify an <enablement/> or <possibleChildren />"
+              并禁用该 actionProvider。这里声明本 content provider 返回的子节点类型：
+              Recently Modified 根节点及其下的 ADT 对象节点。 -->
+         <possibleChildren>
+            <or>
+               <instanceof value="com.sap.abap.ai.completion.recent.RecentlyModifiedRoot"/>
+               <test property="com.sap.abap.ai.completion.recentlyModified.node"/>
+            </or>
+         </possibleChildren>
          <triggerPoints>
             <or>
                <instanceof value="org.eclipse.core.resources.IProject"/>
@@ -385,16 +397,20 @@
       </viewerContentBinding>
    </extension>
    <!-- 接管 ADT 的运行命令：F8 键绑定 / 工具栏 Run 在执行程序前询问目标 Client。
-        Client 未修改时仍调用 ADT 原生启动快捷键，行为与标准 F8 一致。 -->
+        Client 未修改时仍调用 ADT 原生启动快捷键，行为与标准 F8 一致。
+        用 activeWhen 而不是 enabledWhen：只有当"活动部件本身就是编辑器"时
+        本 handler 才参与，避免在 Error Log 等视图获得焦点时与
+        org.eclipse.debug.ui 的 LaunchShortcutExtension 处理器同时激活，
+        从而触发 "Conflicting handlers" 警告。 -->
    <extension point="org.eclipse.ui.handlers">
       <handler
             class="com.sap.abap.ai.completion.ui.RunAbapApplicationHandler"
             commandId="com.sap.adt.sapgui.ui.runApplication.run">
-         <enabledWhen>
-            <with variable="activeEditor">
+         <activeWhen>
+            <with variable="activePart">
                <instanceof value="org.eclipse.ui.IEditorPart"/>
             </with>
-         </enabledWhen>
+         </activeWhen>
       </handler>
    </extension>
 

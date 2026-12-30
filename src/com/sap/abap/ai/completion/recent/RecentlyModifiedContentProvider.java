@@ -51,6 +51,12 @@ public class RecentlyModifiedContentProvider implements ITreeContentProvider {
         if (parentElement instanceof IProject) {
             IProject project = (IProject) parentElement;
             if (!project.isAccessible()) return EMPTY;
+            // 未登录的 SAP 项目不显示 Recently Modified：避免构造 ADT 节点时
+            // 触发虚拟文件夹搜索服务抛出 "destination is not registered" 错误。
+            // 这是正常分支，不写日志，防止 CNF 反复调用时刷屏。
+            if (!AdtNodeFactory.isProjectLoggedOn(project)) {
+                return EMPTY;
+            }
             boolean hasEntries = RecentlyModifiedStore.getInstance()
                     .hasEntries(project.getName());
             logDebug("getChildren(IProject=" + project.getName()
@@ -182,13 +188,15 @@ public class RecentlyModifiedContentProvider implements ITreeContentProvider {
         }
 
         java.util.ArrayList<Object> nodes = new java.util.ArrayList<>();
+        IProject project = ResourcesPlugin.getWorkspace().getRoot()
+                .getProject(projectName);
         for (RecentlyModifiedEntry entry : entries) {
-            // 路径 1：反射构造 ADT 原生节点（优先，支持展开/双击）
-            IProject project = ResourcesPlugin.getWorkspace().getRoot()
-                    .getProject(projectName);
+            // 路径 1：用记录时保存的信息构造 ADT 原生节点（支持展开/双击），
+            // 显示阶段不再访问 SAP。
             Object node = AdtNodeFactory.createObjectNode(
                     viewer, project, root, entry.getName(), entry.getType(),
-                    entry.getFilePath(), entry.getUri());
+                    entry.getFilePath(), entry.getUri(),
+                    entry.getDescription(), entry.isExpandable());
             if (node != null) {
                 nodes.add(node);
                 continue;

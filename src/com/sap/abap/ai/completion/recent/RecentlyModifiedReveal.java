@@ -40,6 +40,12 @@ final class RecentlyModifiedReveal {
     /** 在 UI 线程异步执行定位（树展开可能跨多个 UI 事件，需要重试）。 */
     static void schedule(final IProject project, final String name, final String type) {
         if (project == null || name == null) return;
+        // 未登录时 Recently Modified 节点本身不显示（见
+        // RecentlyModifiedContentProvider#getChildren），定位必然失败，
+        // 因此直接跳过，避免刷出 "could not reveal ..." 日志。
+        if (!AdtNodeFactory.isProjectLoggedOn(project)) {
+            return;
+        }
         try {
             final Display display = Display.getDefault();
             if (display == null || display.isDisposed()) return;

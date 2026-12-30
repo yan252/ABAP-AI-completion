@@ -36,6 +36,13 @@ public final class AdtNodeFactory {
     private static final String BUNDLE_RIS_SEARCH = "com.sap.adt.ris.search";
     private static final String BUNDLE_PROJECT_EXPLORER_UI = "com.sap.adt.projectexplorer.ui";
     private static final String BUNDLE_TOOLS_CORE = "com.sap.adt.tools.core";
+    private static final String BUNDLE_ADT_PROJECT = "com.sap.adt.project";
+    private static final String CLS_ADT_CORE_PROJECT = "com.sap.adt.project.IAdtCoreProject";
+    private static final String BUNDLE_ADT_DESTINATIONS = "com.sap.adt.destinations";
+    private static final String CLS_LOGON_SERVICE_FACTORY =
+            "com.sap.adt.destinations.logon.AdtLogonServiceFactory";
+    private static final String CLS_LOGON_SERVICE =
+            "com.sap.adt.destinations.logon.IAdtLogonService";
 
     private static final String CLS_URI_MAPPING_FACTORY =
             "com.sap.adt.tools.core.urimapping.AdtUriMappingServiceFactory";
@@ -53,22 +60,6 @@ public final class AdtNodeFactory {
             "com.sap.adt.projectexplorer.ui.internal.node.AbapRepositoryObjectGenericLaunchableNode";
     private static final String CLS_ABAP_NODE_BASE =
             "com.sap.adt.projectexplorer.ui.internal.node.AbapRepositoryObjectGenericNode";
-
-    // ADT 虚拟文件夹搜索服务——与收藏夹(VirtualFolder)完全相同的对象发现机制。
-    // 收藏夹通过搜索结果 IObject 构造 RepositoryObjectListItem，type/uri/version
-    // 等字段均由后端搜索返回，保证 readTreeContent 能正确解析子节点。
-    private static final String CLS_VF_SERVICE_FACTORY =
-            "com.sap.adt.ris.search.virtualfolders.AdtRisVirtualFoldersServiceFactory";
-    private static final String CLS_VF_SEARCH_SERVICE =
-            "com.sap.adt.ris.search.virtualfolders.IAdtRisVirtualFoldersSearchService";
-    private static final String CLS_VF_REQUEST_PARAMS =
-            "com.sap.adt.ris.search.virtualfolders.IAdtRisVirtualFoldersRequestParameters";
-    private static final String CLS_VF_RESULT =
-            "com.sap.adt.ris.model.virtualfolders.IVirtualFoldersResult";
-    private static final String CLS_VF_OBJECT =
-            "com.sap.adt.ris.model.virtualfolders.IObject";
-    private static final String ATOM_REL_OBJECTS = "http://www.sap.com/adt/relations/objects";
-    private static final String ATOM_TYPE_SAPGUI = "application/vnd.sap.sapgui";
 
     /** 文件扩展名 → ADT URI 基础路径映射（小写对象名 + /source/main）。 */
     private static final Map<String, String> EXT_TO_URI_BASE = new HashMap<>();
@@ -96,6 +87,63 @@ public final class AdtNodeFactory {
     }
 
     /**
+     * 检查 SAP ADT 项目当前是否已登录。
+     *
+     * <p>使用 ADT 自己的 {@code IAdtLogonService.isLoggedOn(destinationId)}——
+     * 纯本地状态查询，不产生任何后端调用。</p>
+     *
+     * @return 已登录返回 true；未登录返回 false；无法判定（ADT 缺失/非 ADT 项目）
+     *         时返回 true，避免误把节点隐藏
+     */
+    public static boolean isProjectLoggedOn(IProject project) {
+        if (project == null || !project.isAccessible()) return false;
+        try {
+            Class<?> coreProjectClass = loadClass(BUNDLE_ADT_PROJECT, CLS_ADT_CORE_PROJECT);
+            if (coreProjectClass == null) return true;
+            Object coreProject = project.getAdapter(coreProjectClass);
+            if (coreProject == null) return true;
+
+            Object destinationId = invokeNoArg(coreProject, "getDestinationId");
+            if (!(destinationId instanceof String) || ((String) destinationId).isEmpty()) {
+                return true;
+            }
+            Class<?> factoryClass = loadClass(BUNDLE_ADT_DESTINATIONS, CLS_LOGON_SERVICE_FACTORY);
+            Class<?> serviceClass = loadClass(BUNDLE_ADT_DESTINATIONS, CLS_LOGON_SERVICE);
+            if (factoryClass == null || serviceClass == null) return true;
+            Object service = factoryClass.getMethod("createLogonService").invoke(null);
+            if (service == null) return true;
+            Object loggedOn = serviceClass.getMethod("isLoggedOn", String.class)
+                    .invoke(service, destinationId);
+            return Boolean.TRUE.equals(loggedOn);
+        } catch (Throwable t) {
+            logDebug("isProjectLoggedOn failed for " + project.getName() + ": " + t.getMessage());
+            return true;
+        }
+    }
+
+    private static Object invokeNoArg(Object target, String methodName) {
+        if (target == null) return null;
+        try {
+            return target.getClass().getMethod(methodName).invoke(target);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 计算记录时要保存的对象 URI（此时项目已登录，允许本地 URI 映射服务参与）。
+     *
+     * <p>顺序：编辑器对象引用给出的 URI → ADT URI 映射服务 → 工作区路径推导。
+     * 保存后，显示 Recently Modified 时不再需要任何解析。</p>
+     */
+    static String resolveRecordUri(IProject project, String filePath, String uri, String name) {
+        if (uri != null && !uri.isEmpty()) return uri;
+        String resolved = resolveAdtUri(project, filePath);
+        if (resolved != null && !resolved.isEmpty()) return resolved;
+        return buildUriFromFilePath(filePath, name);
+    }
+
+    /**
      * 构造一个 ADT 原生的可展开/可双击的 Repository Object 树节点。
      *
      * <p>优先使用 4 参构造器
@@ -104,28 +152,18 @@ public final class AdtNodeFactory {
      *
      * @param viewer 宿主 TreeViewer（Project Explorer 的 CommonViewer），可为 null（退回 2 参构造器）
      * @param parent 父 TreeNode（RecentlyModifiedRoot），可为 null
+     * @param description 记录时保存的对象描述，可为空
+     * @param expandable 记录时保存的可展开标志
      * @return 可直接放进 CNF 的节点对象，失败返回 null
      */
     public static Object createObjectNode(Object viewer, IProject project, Object parent,
-            String name, String type, String filePath, String uri) {
+            String name, String type, String filePath, String uri,
+            String description, boolean expandable) {
         if (project == null || name == null || name.isEmpty()) return null;
 
-        // === 硬诊断（IStatus.WARNING 不会被 Eclipse 日志过滤）===
-        // 确保我们能确认 V19 是否真的在跑。
-        try {
-            LOG.log(new Status(IStatus.WARNING, Activator.PLUGIN_ID,
-                    "[RecentlyModified] V19 createObjectNode START name=" + name
-                            + " type=" + type + " project="
-                            + (project != null ? project.getName() : "null")));
-        } catch (Throwable ignored) { }
-
-        // 优先让 ADT 自己解析 URI（IAdtUriMappingService.getAdtUri），
-        // 它对每种对象类型（程序/类/表/结构/函数组…）都给出正确的规范 URI；
-        // 失败时才回退到本地路径推断。
-        String adtUri = resolveAdtUri(project, filePath);
-        if (adtUri != null && !adtUri.isEmpty()) {
-            uri = adtUri;
-        }
+        // 显示阶段只用"记录时保存的数据"和本地工作区信息，不访问 SAP：
+        // uri 在第一次记录时已保存（见 RecentlyModifiedOnSaveListener），
+        // 缺失时按工作区文件路径本地推导。
         if (uri == null || uri.isEmpty()) {
             uri = buildUriFromFilePath(filePath, name);
         }
@@ -147,43 +185,13 @@ public final class AdtNodeFactory {
             }
             final URI uriObj = (uri != null && !uri.isEmpty()) ? URI.create(uri) : null;
 
-            // 优先通过 ADT 虚拟文件夹搜索服务获取对象——与收藏夹(VirtualFolder)
-            // 完全相同的对象发现机制。收藏夹用搜索结果 IObject 的 atom link
-            // （self-link URI + SAP GUI vitUri）和 type/version 字段构造
-            // RepositoryObjectListItem，保证后端 readTreeContent 能正确解析子节点。
-            // 搜索失败或服务不可用时回退到本地手动构造。
-            Object repoObj = createRepoObjFromSearch(project, listItemClass, name, type);
-            boolean fromSearch = repoObj != null;
-            if (!fromSearch) {
-                // 回退：本地手动构造（与收藏夹 7 参构造器等价）
-                repoObj = createRepoObjManually(listItemClass, uriObj, type, name);
-            }
+            // 本地手动构造 RepositoryObjectListItem（与收藏夹 7 参构造器等价），
+            // 显示时不做任何后端搜索调用。
+            Object repoObj = createRepoObjManually(listItemClass, uriObj, type, name);
             if (repoObj == null) {
                 logDebug("Failed to create RepositoryObjectListItem for " + name);
                 return null;
             }
-
-            // === 硬诊断：repoObj 构造完成后反射读所有关键字段 ===
-            try {
-                StringBuilder sb = new StringBuilder();
-                sb.append("V19 repoObj DUMP src=").append(fromSearch ? "search" : "manual");
-                sb.append(" name=").append(name).append(" inputType=").append(type);
-                // 反射读 AOR 字段（type/name/uri 等）
-                sb.append(" AOR.name=").append(readFieldStr(repoObj, "name"));
-                sb.append(" AOR.type=").append(readFieldStr(repoObj, "type"));
-                sb.append(" AOR.uri=").append(readFieldStr(repoObj, "uri"));
-                // ROLI 字段
-                sb.append(" ROLI.technicalName=").append(readFieldStr(repoObj, "technicalName"));
-                sb.append(" ROLI.vitUri=").append(readFieldStr(repoObj, "vitUri"));
-                sb.append(" ROLI.expandable=").append(readFieldStr(repoObj, "expandable"));
-                sb.append(" ROLI.nodeId=").append(readFieldStr(repoObj, "nodeId"));
-                sb.append(" ROLI.parentName=").append(readFieldStr(repoObj, "parentName"));
-                sb.append(" ROLI.userName=").append(readFieldStr(repoObj, "userName"));
-                sb.append(" ROLI.version=").append(readFieldStr(repoObj, "version"));
-                sb.append(" ROLI.description=").append(readFieldStr(repoObj, "description"));
-                LOG.log(new Status(IStatus.WARNING, Activator.PLUGIN_ID,
-                        "[RecentlyModified] " + sb));
-            } catch (Throwable ignored) { }
 
             // 注意：不设 parentName，与收藏夹(VirtualFolderContentProvider.createObjects)
             // 完全一致——收藏夹的 7 参构造器不设 parentName（留 null）。
@@ -192,11 +200,11 @@ public final class AdtNodeFactory {
             // accept 解析时与 parentName 非空产生的差异。
 
             // 对象描述：与 "Favorite Objects" 一致，在名称后显示 ADT 对象描述。
-            // ADT 标签提供器的 getDescription(Object) 直接读
-            // IRepositoryObject.getDescription()（继承自 AdtObjectReference.description），
-            // 描述保存在工作区同目录的属性文件里（zewme00120.asprog ↔ zewme00120.approg，
-            // 内容是 XML，含 adtcore:description 属性），因此可离线读取，无需后端调用。
-            String description = readDescriptionFromMetadata(filePath);
+            // 优先用记录时保存的描述；旧记录没有该字段时退回读取工作区属性文件
+            // （zewme00120.asprog ↔ zewme00120.approg），同样是本地读取。
+            if (description == null || description.isEmpty()) {
+                description = readDescriptionFromMetadata(filePath);
+            }
             if (description != null && !description.isEmpty()) {
                 try {
                     listItemClass.getMethod("setDescription", String.class)
@@ -210,35 +218,31 @@ public final class AdtNodeFactory {
             // readTreeContent；自造 id 后端无法解析 → 子节点为空。
             // 留空时 ADT 回退为 ["000000"]，后端按 parentName+parentType 解析顶层对象。
 
-            // hasChildren() 读的是 expandable 字段：可展开类型设为 true，
-            // 展开时 ADT 异步走 RepositoryTreeService.readTreeContent 加载子节点
-            // （字典结构/类型组/类/字段等），与 "Favorite Objects" 下的对象树一致。
+            // hasChildren() 读的是 expandable 字段：展开时 ADT 异步走
+            // RepositoryTreeService.readTreeContent 加载子节点（字典结构/类型组/
+            // 类/字段等），与 "Favorite Objects" 下的对象树一致。
             try {
                 listItemClass.getMethod("setExpandable", boolean.class)
-                        .invoke(repoObj, isExpandableType(type));
+                        .invoke(repoObj, expandable || isExpandableType(type));
             } catch (Throwable ignored) { }
 
             // 反射设 URI —— 关键：AdtObjectReference.getUri() 读的是父类 .uri 字段，
             // 不是 RepositoryObjectListItem.vitUri！6 参构造器已设好两者；
             // 回退路径（无参构造器）需要在这里补上。
-            // 搜索路径已由 atom link 设好 uri/vitUri（vitUri 是 SAP GUI 链接，
-            // 收藏夹同样保留它），不能再用本地 URI 覆盖，否则丢失 vitUri。
-            if (!fromSearch) {
-                if (uriObj != null) {
-                    boolean uriSet = false;
-                    try {
-                        listItemClass.getMethod("setUri", URI.class).invoke(repoObj, uriObj);
-                        uriSet = true;
-                    } catch (Throwable ignored) { }
-                    if (!uriSet) {
-                        // 反射设父类 AdtObjectReference.uri
-                        setFieldCrossHierarchy(repoObj, listItemClass, "uri", uriObj);
-                    }
-                    // RepositoryObjectListItem 的 vitUri 也设一下（某些内部逻辑会用）
-                    setFieldCrossHierarchy(repoObj, listItemClass, "vitUri", uriObj);
-                } else {
-                    logDebug("WARNING: uri still null after buildUriFromFilePath for " + name);
+            if (uriObj != null) {
+                boolean uriSet = false;
+                try {
+                    listItemClass.getMethod("setUri", URI.class).invoke(repoObj, uriObj);
+                    uriSet = true;
+                } catch (Throwable ignored) { }
+                if (!uriSet) {
+                    // 反射设父类 AdtObjectReference.uri
+                    setFieldCrossHierarchy(repoObj, listItemClass, "uri", uriObj);
                 }
+                // RepositoryObjectListItem 的 vitUri 也设一下（某些内部逻辑会用）
+                setFieldCrossHierarchy(repoObj, listItemClass, "vitUri", uriObj);
+            } else {
+                logDebug("WARNING: uri still null after buildUriFromFilePath for " + name);
             }
 
             // 收藏夹用 AbapRepositoryObjectGenericLaunchableNode（实现 ILaunchableNode），
@@ -291,8 +295,7 @@ public final class AdtNodeFactory {
                             .invoke(node, parent);
                 } catch (Throwable ignored) { }
             }
-            logDebug("created ADT node for " + name + " (" + type + "), src="
-                    + (fromSearch ? "search" : "manual") + ", uri=" + uri
+            logDebug("created ADT node for " + name + " (" + type + "), src=local, uri=" + uri
                     + ", description=" + description);
             return node;
         } catch (Throwable t) {
@@ -302,181 +305,9 @@ public final class AdtNodeFactory {
     }
 
     /**
-     * 通过 ADT 虚拟文件夹搜索服务查找对象，并用搜索结果 IObject 构造
-     * RepositoryObjectListItem——与收藏夹(VirtualFolderContentProvider.createObjects)
-     * 完全一致的构造方式。
+     * 本地手动构造 RepositoryObjectListItem（显示阶段唯一路径，不访问 SAP）。
      *
-     * <p>搜索结果的 IObject 带有：</p>
-     * <ul>
-     *   <li>atom: rel="objects" 的 self-link URI 和 type="sapgui" 的 vitUri</li>
-     *   <li>后端返回的 type（如 PROG/I）、name、version</li>
-     *   <li>isExpandable() 标志和 text（描述）</li>
-     * </ul>
-     * <p>这些字段保证后端 readTreeContent 能正确识别父对象并返回子节点。</p>
-     *
-     * @return 构造好的 RepositoryObjectListItem；搜索失败返回 null
-     */
-    private static Object createRepoObjFromSearch(IProject project, Class<?> listItemClass,
-            String name, String type) {
-        try {
-            Object iObject = searchIObject(project, name, type);
-            if (iObject == null) return null;
-
-            // 从 IObject 的 atom links 提取 self-link URI 和 SAP GUI vitUri，
-            // 与 VirtualFolderContentProvider.createObjects 完全一致。
-            Object links = iObject.getClass().getMethod("getLinks").invoke(iObject);
-            URI selfUri = findAtomLinkAsUri(links, ATOM_REL_OBJECTS, null);
-            URI vitUri = findAtomLinkAsUri(links, ATOM_REL_OBJECTS, ATOM_TYPE_SAPGUI);
-            if (selfUri == null) {
-                logDebug("search: no self-link atom link for " + name);
-                return null;
-            }
-            String objType = (String) iObject.getClass().getMethod("getType").invoke(iObject);
-            String objName = (String) iObject.getClass().getMethod("getName").invoke(iObject);
-            String version = (String) iObject.getClass().getMethod("getVersion").invoke(iObject);
-
-            // RepositoryObjectListItem(uri, vitUri, type, name, technicalName, "")
-            // 6 参构造器委托 7 参（version=null）。收藏夹用的是 7 参带 version，
-            // 这里也尝试用 7 参构造器以完全对齐。
-            Object repoObj = null;
-            try {
-                Class<?> versionClass = loadClass(BUNDLE_RIS_SEARCH,
-                        "com.sap.adt.ris.search.repositoryservice.IRepositoryObject$Version");
-                if (versionClass != null && version != null) {
-                    Object versionObj = versionClass.getMethod("parse", String.class)
-                            .invoke(null, version);
-                    repoObj = listItemClass.getConstructor(URI.class, URI.class,
-                            String.class, String.class, String.class, String.class, versionClass)
-                            .newInstance(selfUri, vitUri, objType, objName, objName, "", versionObj);
-                }
-            } catch (Throwable ignored) { }
-            if (repoObj == null) {
-                repoObj = listItemClass.getConstructor(URI.class, URI.class,
-                        String.class, String.class, String.class, String.class)
-                        .newInstance(selfUri, vitUri, objType, objName, objName, "");
-            }
-
-            // 对齐收藏夹：setDescription(IObject.getText()) + setExpandable(IObject.isExpandable())
-            try {
-                String text = (String) iObject.getClass().getMethod("getText").invoke(iObject);
-                if (text != null) {
-                    listItemClass.getMethod("setDescription", String.class).invoke(repoObj, text);
-                }
-                Boolean expandable = (Boolean) iObject.getClass().getMethod("isExpandable").invoke(iObject);
-                listItemClass.getMethod("setExpandable", boolean.class).invoke(repoObj, expandable);
-            } catch (Throwable ignored) { }
-
-            logDebug("search: built RepositoryObjectListItem for " + name + " (" + objType
-                    + "), uri=" + selfUri + ", version=" + version);
-            return repoObj;
-        } catch (Throwable t) {
-            logDebug("createRepoObjFromSearch failed for " + name + ": " + t.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * 通过 ADT 虚拟文件夹搜索服务按名称查找对象。
-     *
-     * @return 匹配 name（忽略大小写）和 type 的 IObject；未找到返回 null
-     */
-    private static Object searchIObject(IProject project, String name, String type) {
-        try {
-            Class<?> factoryClass = loadClass(BUNDLE_RIS_SEARCH, CLS_VF_SERVICE_FACTORY);
-            if (factoryClass == null) {
-                logDebug("searchIObject: factory class not found: " + CLS_VF_SERVICE_FACTORY);
-                return null;
-            }
-
-            // isVirtualFolderSearchServiceAvailable(IProject)
-            Object available = factoryClass.getMethod("isVirtualFolderSearchServiceAvailable",
-                    IProject.class).invoke(null, project);
-            if (!Boolean.TRUE.equals(available)) {
-                logDebug("searchIObject: virtual folder search service unavailable for "
-                        + project.getName());
-                return null;
-            }
-
-            Object service = factoryClass.getMethod("createVirtualFoldersSearchService",
-                    IProject.class).invoke(null, project);
-            if (service == null) {
-                logDebug("searchIObject: service instance null");
-                return null;
-            }
-
-            Object params = factoryClass.getMethod("createVirtualFolderRequestParameters")
-                    .invoke(null);
-            if (params == null) {
-                logDebug("searchIObject: request parameters null");
-                return null;
-            }
-
-            params.getClass().getMethod("setObjectSearchPattern", String.class)
-                    .invoke(params, name);
-
-            // IAdtRisVirtualFoldersSearchService.getContent(IAdtRisVirtualFoldersRequestParameters, IProgressMonitor)
-            Class<?> paramsClass = loadClass(BUNDLE_RIS_SEARCH, CLS_VF_REQUEST_PARAMS);
-            Object result = service.getClass().getMethod("getContent", paramsClass,
-                    org.eclipse.core.runtime.IProgressMonitor.class)
-                    .invoke(service, params, null);
-            if (result == null) {
-                logDebug("searchIObject: empty result for " + name);
-                return null;
-            }
-
-            Object objects = result.getClass().getMethod("getObject").invoke(result);
-            if (!(objects instanceof java.util.List)) return null;
-
-            Object nameOnlyMatch = null;
-            for (Object obj : (java.util.List<?>) objects) {
-                String objName = (String) obj.getClass().getMethod("getName").invoke(obj);
-                String objType = (String) obj.getClass().getMethod("getType").invoke(obj);
-                if (!name.equalsIgnoreCase(objName)) continue;
-                if (type.equals(objType)) return obj;
-                // 类型串可能因版本差异不一致（如 INCLUDE 的搜索类型），
-                // 先记住同名对象，全部遍历完仍未精确匹配时用它兜底。
-                if (nameOnlyMatch == null) nameOnlyMatch = obj;
-            }
-            if (nameOnlyMatch != null) {
-                logDebug("searchIObject: name-only match for " + name + " (type mismatch)");
-            } else {
-                logDebug("searchIObject: no match for " + name + " (" + type + ")");
-            }
-            return nameOnlyMatch;
-        } catch (Throwable t) {
-            logDebug("searchIObject failed for " + name + ": " + t);
-        }
-        return null;
-    }
-
-    /**
-     * 从 atom link 列表中按 rel（和可选 type）提取 URI。
-     *
-     * <p>替代 ADT 的 IAdtAtomUtil.findAtomLinkAsUri，避免额外依赖。</p>
-     */
-    private static URI findAtomLinkAsUri(Object links, String rel, String type) {
-        if (!(links instanceof java.util.List)) return null;
-        for (Object link : (java.util.List<?>) links) {
-            try {
-                String linkRel = (String) link.getClass().getMethod("getRel").invoke(link);
-                if (!rel.equals(linkRel)) continue;
-                if (type != null) {
-                    String linkType = (String) link.getClass().getMethod("getType").invoke(link);
-                    if (!type.equals(linkType)) continue;
-                }
-                String href = (String) link.getClass().getMethod("getHref").invoke(link);
-                if (href != null && !href.isEmpty()) {
-                    return URI.create(href);
-                }
-            } catch (Throwable ignored) { }
-        }
-        return null;
-    }
-
-    /**
-     * 本地手动构造 RepositoryObjectListItem（搜索服务不可用时的回退路径）。
-     *
-     * <p>与收藏夹 6 参构造器等价：uri=vitUri=本地解析的 URI、technicalName=name、
+     * <p>与收藏夹 6 参构造器等价：uri=vitUri=记录时保存的 URI、technicalName=name、
      * userName=""、expandable=true（6 参构造器硬编码）。</p>
      */
     private static Object createRepoObjManually(Class<?> listItemClass, URI uriObj,
@@ -676,25 +507,6 @@ public final class AdtNodeFactory {
                 return;
             }
         }
-    }
-
-    /** 跨类继承链反射读字段，转 String（失败返回 "ERR"）。 */
-    private static String readFieldStr(Object obj, String fieldName) {
-        if (obj == null) return "null";
-        Class<?> current = obj.getClass();
-        while (current != null && current != Object.class) {
-            try {
-                java.lang.reflect.Field f = current.getDeclaredField(fieldName);
-                f.setAccessible(true);
-                Object v = f.get(obj);
-                return v == null ? "null" : v.toString();
-            } catch (NoSuchFieldException e) {
-                current = current.getSuperclass();
-            } catch (Throwable t) {
-                return "ERR:" + t.getClass().getSimpleName();
-            }
-        }
-        return "NF";
     }
 
     private static Class<?> loadClass(String bundleId, String className) {

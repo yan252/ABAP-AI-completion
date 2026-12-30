@@ -104,7 +104,11 @@ public class RecentlyModifiedLinkHelper implements ILinkHelper {
                 if (!isExplicitRequest(navigator)) {
                     return StructuredSelection.EMPTY;
                 }
-                store.add(info.project, info.name, info.type, info.filePath, info.uri);
+                store.add(info.project, info.name, info.type, info.filePath,
+                        AdtNodeFactory.resolveRecordUri(info.project, info.filePath,
+                                info.uri, info.name),
+                        AdtNodeFactory.readDescriptionFromMetadata(info.filePath),
+                        AdtNodeFactory.isExpandableType(info.type));
                 logInfo("added " + info.name + " (" + info.type + ") to Recently Modified of "
                         + projectName);
             }

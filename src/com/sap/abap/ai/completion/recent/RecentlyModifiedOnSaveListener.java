@@ -185,10 +185,23 @@ public class RecentlyModifiedOnSaveListener implements IPartListener2 {
             }
 
             String projectName = object.project.getName();
-            RecentlyModifiedStore.getInstance().add(object.project, object.name,
-                    object.type, object.filePath, object.uri);
+            // 显示所需的全部信息在这里一次性取得并保存（此时项目已登录）：
+            // URI（编辑器对象引用 → 本地 URI 映射 → 路径推导）、对象描述
+            // （工作区 .apXxx 元数据文件）和可展开标志（按类型判定）。
+            // 之后 Project Explorer 每次显示 Recently Modified 都直接用这些
+            // 保存的数据，不再访问 SAP。
+            String uri = AdtNodeFactory.resolveRecordUri(object.project,
+                    object.filePath, object.uri, object.name);
+            String description =
+                    AdtNodeFactory.readDescriptionFromMetadata(object.filePath);
+            boolean expandable = AdtNodeFactory.isExpandableType(object.type);
 
-            logInfo("recorded " + object.name + " (" + object.type + ") in " + projectName);
+            RecentlyModifiedStore.getInstance().add(object.project, object.name,
+                    object.type, object.filePath, uri, description, expandable);
+
+            logInfo("recorded " + object.name + " (" + object.type + ") in " + projectName
+                    + ", uri=" + uri + ", description=" + description
+                    + ", expandable=" + expandable);
 
             // 同时加入 ADT 标准 "Favorite Objects" 节点（后台 Job，先移除再添加）
             AdtFavoritesUpdater.addToFavoritesAsync(object.project, object.name, object.type);
