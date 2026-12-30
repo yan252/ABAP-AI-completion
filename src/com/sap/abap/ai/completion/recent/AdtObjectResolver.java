@@ -68,12 +68,98 @@ public final class AdtObjectResolver {
         }
     }
 
+    /** 解析结果短时缓存有效期：同一文件在此窗口内的重复解析直接复用。 */
+    private static final long CACHE_TTL_MS = 2000L;
+
+    /** 缓存上限，超出后整体清空，避免长期运行累积。 */
+    private static final int CACHE_MAX = 200;
+
+    /** 文件路径 -> 最近一次解析结果。 */
+    private static final java.util.Map<String, AdtObjectInfo> CACHE = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> CACHE_TIME = new java.util.HashMap<>();
+
+    /**
+     * 文件路径 -> 最近一次解析到的有效 URI。保存瞬间 ADT 适配器偶发不可用，
+     * 此时解析出的 uri 为 null；用这份记忆补全，保持条目 URI 稳定。
+     */
+    private static final java.util.Map<String, String> URI_MEMORY = new java.util.HashMap<>();
+
     /**
      * 解析编辑器对应的 ADT 对象。
+     *
+     * <p>编辑器激活、保存、Link with Editor、定位等事件都会触发解析，
+     * 同一文件在一瞬间可能被解析多次；这里做短时缓存，避免重复反射
+     * 与重复日志。</p>
      *
      * @return 非 ADT 对象、被忽略类型或无法确定项目时返回 null
      */
     public static AdtObjectInfo getAdtObject(IEditorPart editor) {
+        String key = cacheKeyOf(editor);
+        if (key != null) {
+            AdtObjectInfo cached = cacheGet(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        AdtObjectInfo info = resolveAdtObject(editor);
+        if (info != null && key != null) {
+            if (info.uri == null) {
+                String known = uriMemoryGet(key);
+                if (known != null) {
+                    info = new AdtObjectInfo(info.name, info.type, info.project,
+                            info.filePath, known);
+                }
+            } else {
+                uriMemoryPut(key, info.uri);
+            }
+            cachePut(key, info);
+        }
+        return info;
+    }
+
+    private static String cacheKeyOf(IEditorPart editor) {
+        try {
+            if (editor == null) return null;
+            IEditorInput input = editor.getEditorInput();
+            IFile file = getAdtFile(input);
+            return file == null ? null : file.getFullPath().toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static synchronized AdtObjectInfo cacheGet(String key) {
+        Long at = CACHE_TIME.get(key);
+        if (at == null) return null;
+        if (System.currentTimeMillis() - at > CACHE_TTL_MS) {
+            CACHE.remove(key);
+            CACHE_TIME.remove(key);
+            return null;
+        }
+        return CACHE.get(key);
+    }
+
+    private static synchronized void cachePut(String key, AdtObjectInfo info) {
+        if (CACHE.size() > CACHE_MAX) {
+            CACHE.clear();
+            CACHE_TIME.clear();
+        }
+        CACHE.put(key, info);
+        CACHE_TIME.put(key, System.currentTimeMillis());
+    }
+
+    private static synchronized String uriMemoryGet(String key) {
+        return URI_MEMORY.get(key);
+    }
+
+    private static synchronized void uriMemoryPut(String key, String uri) {
+        if (URI_MEMORY.size() > CACHE_MAX) {
+            URI_MEMORY.clear();
+        }
+        URI_MEMORY.put(key, uri);
+    }
+
+    private static AdtObjectInfo resolveAdtObject(IEditorPart editor) {
         try {
             IEditorInput input = editor.getEditorInput();
             if (input == null) {
