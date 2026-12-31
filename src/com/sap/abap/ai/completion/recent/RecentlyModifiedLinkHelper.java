@@ -77,8 +77,19 @@ public class RecentlyModifiedLinkHelper implements ILinkHelper {
     @Override
     public IStructuredSelection findSelection(IEditorInput input) {
         if (input == null) return StructuredSelection.EMPTY;
-        if (!isEnabled()) return delegateFindSelection(input);
         installShowInListener();
+        // SAP GUI 编辑器（例如在 ABAP 源码中双击 TABLES: LIKP 打开的表/对象）
+        // 不参与自动联动定位，否则 Project Explorer 会跳到 SYSTEM LIBRARY 下的
+        // 同名对象。与 F8 运行的处理保持一致：只有用户显式触发（Show In 命令，
+        // 或 Project Explorer 处于激活状态时点击工具栏的 Link with Editor）
+        // 才交给 ADT 原生实现对 SAP GUI 编辑器定位。
+        if (isSapGuiEditorInput(input)
+                && !isExplicitRequest(NavigatorUtil.findProjectExplorerNavigator())) {
+            logDebug("findSelection skipped for SAP GUI editor input "
+                    + input.getClass().getName());
+            return StructuredSelection.EMPTY;
+        }
+        if (!isEnabled()) return delegateFindSelection(input);
 
         // Project Explorer 未打开时不做任何处理（避免无谓地向 Recently Modified 写入）
         CommonNavigator navigator = NavigatorUtil.findProjectExplorerNavigator();
@@ -241,6 +252,31 @@ public class RecentlyModifiedLinkHelper implements ILinkHelper {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 输入是否对应 ADT 嵌入式 SAP GUI 编辑器（{@code com.sap.adt.sapgui.*}）。 */
+    private static boolean isSapGuiEditorInput(IEditorInput input) {
+        IEditorPart editor = findEditor(input);
+        if (editor != null && isSapGuiEditor(editor)) {
+            return true;
+        }
+        // 编辑器实例可能尚未注册到页面，退而按输入实现的包名判断
+        for (Class<?> type = input.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().startsWith("com.sap.adt.sapgui.")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 是否 ADT 嵌入式 SAP GUI 编辑器。 */
+    private static boolean isSapGuiEditor(IEditorPart editor) {
+        for (Class<?> type = editor.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().startsWith("com.sap.adt.sapgui.")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static IEditorPart findEditor(IEditorInput input) {
