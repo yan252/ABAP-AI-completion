@@ -167,6 +167,13 @@ public final class AdtNodeFactory {
         if (uri == null || uri.isEmpty()) {
             uri = buildUriFromFilePath(filePath, name);
         }
+        // 无法确定对象 URI 时绝不能构造 ADT 节点：ADT 内部取图标/标签/展开/打开
+        // 都会校验 URI，抛 "Parameter adtUri must not be null"（用户可见的错误框）。
+        // 返回 null 让调用方退回 IFile 节点，至少双击还能打开。
+        if (uri == null || uri.isEmpty()) {
+            logDebug("skip node without uri: " + name + " (" + type + "), file=" + filePath);
+            return null;
+        }
         // 关键：收藏夹(VirtualFolder)用的是对象自链接 URI（不含 /source/main），
         // 如 /sap/bc/adt/programs/includes/zewme00120_dyn。
         // 我们之前传的是 source URI（.../source/main），虽然后端 readTreeContent
@@ -241,8 +248,6 @@ public final class AdtNodeFactory {
                 }
                 // RepositoryObjectListItem 的 vitUri 也设一下（某些内部逻辑会用）
                 setFieldCrossHierarchy(repoObj, listItemClass, "vitUri", uriObj);
-            } else {
-                logDebug("WARNING: uri still null after buildUriFromFilePath for " + name);
             }
 
             // 收藏夹用 AbapRepositoryObjectGenericLaunchableNode（实现 ILaunchableNode），

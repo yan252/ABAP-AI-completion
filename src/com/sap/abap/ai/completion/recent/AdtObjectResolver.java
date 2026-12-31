@@ -112,7 +112,11 @@ public final class AdtObjectResolver {
             } else {
                 uriMemoryPut(key, info.uri);
             }
-            cachePut(key, info);
+            // 只缓存拿到了有效 URI 的结果：否则会把"保存瞬间暂时取不到 URI"
+            // 固化在缓存里，导致后续（能取到 URI 的）调用也返回 null。
+            if (info.uri != null) {
+                cachePut(key, info);
+            }
         }
         return info;
     }
